@@ -1,0 +1,26 @@
+:root {
+  --paper: #faf9f7;
+  --ink: #1f1d1b;
+  --stone: #e8e5df;
+  --oxblood: #6e1f24;
+  --quiet: #6f6a63;
+  color-scheme: light;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1 {
+  margin: 0;
+  font: 500 clamp(1rem, 4.4vw, 1.45rem) / 1.2 Cinzel, serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bar {
+  padding: 1rem;
+}
