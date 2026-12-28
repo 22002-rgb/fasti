@@ -1,9 +1,3 @@
-import { fastiNow, formatDate } from './domain/time'
+import { Hodie } from './hodie/Hodie'
 
-export function App() {
-  return (
-    <header className="bar">
-      <h1>{formatDate(fastiNow(new Date()).date)}</h1>
-    </header>
-  )
-}
+export const App = () => <Hodie />
