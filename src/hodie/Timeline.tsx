@@ -1,10 +1,12 @@
-import { type MouseEvent, useLayoutEffect, useRef } from 'react'
-import type { Block } from '../data/db'
-import { endOf, gaps, type Range, type Slot } from '../domain/layout'
-import { formatLength, formatTime, SNAP } from '../domain/time'
-import { type DragMode, useBlockDrag } from './useBlockDrag'
+import { type MouseEvent, type RefObject, useLayoutEffect } from 'react'
+import { endOf, gaps, type Range, type Slot } from '../../shared/layout'
+import type { Block } from '../../shared/records'
+import { formatLength, formatTime, SNAP } from '../../shared/time'
+import type { useBlockDrag } from './useBlockDrag'
 
 interface Props {
+  timeline: RefObject<HTMLDivElement | null>
+  dragging: ReturnType<typeof useBlockDrag>
   blocks: Block[]
   range: Range
   pxPerMin: number
@@ -16,15 +18,12 @@ interface Props {
   onOpen: (id: string) => void
   onPick: (startMin: number, gap: Range) => void
   onToggleDone: (block: Block) => void
-  onDrop: (block: Block, slot: Slot, mode: DragMode) => Promise<boolean>
 }
 
 export function Timeline(p: Props) {
   const { blocks, range, pxPerMin, now } = p
-  const ref = useRef<HTMLDivElement>(null)
-  const { drag, begin, suppressClick } = useBlockDrag({
-    timeline: ref, blocks, range, pxPerMin, onDrop: p.onDrop,
-  })
+  const ref = p.timeline
+  const { drag, begin, suppressClick } = p.dragging
 
   const place = (s: Slot) => ({
     top: (s.startMin - range.from) * pxPerMin + 1,

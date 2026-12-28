@@ -40,3 +40,12 @@ export function formatLength(minutes: number): string {
   const m = minutes % 60
   return [h && `${h}h`, m && `${m}m`].filter(Boolean).join(' ')
 }
+
+/** Monday is 0. */
+export const weekday = (date: string) => (toUtc(date).getUTCDay() + 6) % 7
+export const mondayOf = (date: string) => addDays(date, -weekday(date))
+export const daysBetween = (from: string, to: string) =>
+  Math.round((toUtc(to).getTime() - toUtc(from).getTime()) / 86_400_000)
+export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const shortDate = (date: string) =>
+  toUtc(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })

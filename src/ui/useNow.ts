@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fastiNow } from '../domain/time'
+import { fastiNow } from '../../shared/time'
 
 /** The current Fasti day and minute, kept fresh while open and on return to the app. */
 export function useNow() {

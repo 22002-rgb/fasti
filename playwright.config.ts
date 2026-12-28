@@ -9,7 +9,12 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Galaxy S24'] } },
   ],
   webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+    // A fresh server database each run, in the ignored .wrangler folder.
+    command:
+      'npm run build && rm -rf .wrangler/e2e && npx wrangler dev --port 4173 --persist-to .wrangler/e2e --var TEST_PUSH:http://localhost:4599',
     url: 'http://localhost:4173',
+    // REUSE=1 lets several runs share one server that is already up.
+    reuseExistingServer: !!process.env.REUSE,
+    env: { WRANGLER_SEND_METRICS: 'false' },
   },
 })

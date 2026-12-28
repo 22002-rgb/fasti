@@ -1,73 +1,129 @@
-import { isValidSlot, overlaps } from '../domain/layout'
-import { type Block, db } from './db'
+import { gaps, nearestFit, overlaps } from '../../shared/layout'
+import { occurrenceId, originOf } from '../../shared/ordo'
+import type { Activity, Block, PlanItem } from '../../shared/records'
+import { addDays, SNAP } from '../../shared/time'
+import { db } from './db'
+import { blocksOn, change, type Tx } from './store'
 
 export type BlockFields = Omit<Block, 'id' | 'updatedAt' | 'deletedAt'>
-type Change = Partial<Omit<Block, 'id' | 'updatedAt'>>
 
-/** What it takes to reverse one change. */
-export interface UndoStep {
-  id: string
-  date: string
-  message: string
-  restore: Change
+export const addBlock = (fields: BlockFields) =>
+  change(`Added ${fields.label}`, fields.date, async (tx) => {
+    // Repeated blocks are not saved rows, so check against the day as shown.
+    if ((await blocksOn(fields.date)).some((b) => overlaps(b, fields)))
+      throw new Error('Another block is already there.')
+    await tx.add('blocks', fields)
+  })
+
+const fieldsOf = ({ date, startMin, lengthMin, label, activityId, ink, done }: Block): BlockFields =>
+  ({ date, startMin, lengthMin, label, activityId, ink, done })
+
+const isSaved = async (id: string) => (await db.blocks.get(id))?.deletedAt === null
+
+/** Changes one block. A repeated block becomes a one-off for its date as it is changed. */
+async function patchBlock(tx: Tx, block: Block, fields: Partial<BlockFields>) {
+  if (await isSaved(block.id)) return tx.patch('blocks', block.id, fields)
+  const next = { ...fieldsOf(block), ...fields }
+  if (JSON.stringify(next) !== JSON.stringify(fieldsOf(block)))
+    await tx.put('blocks', block.id, next)
 }
 
-export class NoRoomError extends Error {
-  constructor() {
-    super('Another block is already there.')
-  }
-}
+export const changeBlock = (block: Block, fields: Partial<BlockFields>, verb: string) =>
+  change(`${verb} ${fields.label ?? block.label}`, block.date, async (tx) => {
+    const others = (await blocksOn(block.date)).filter((b) => b.id !== block.id)
+    if (others.some((o) => overlaps(o, { ...block, ...fields })))
+      throw new Error('Another block is already there.')
+    await patchBlock(tx, block, fields)
+  })
 
-export async function blocksOn(date: string): Promise<Block[]> {
-  const all = await db.blocks.where('date').equals(date).toArray()
-  return all.filter((b) => b.deletedAt === null).sort((a, b) => a.startMin - b.startMin)
-}
+export const deleteBlock = (block: Block) =>
+  change(`Deleted ${block.label}`, block.date, async (tx) => {
+    if (!(await isSaved(block.id))) await tx.put('blocks', block.id, fieldsOf(block))
+    await tx.remove('blocks', block.id)
+  })
 
-/** Every save passes through here, inside a transaction, so blocks can never overlap. */
-async function save(block: Block) {
-  if (block.deletedAt === null) {
-    if (!isValidSlot(block)) throw new Error('That time is outside the day.')
-    const others = await blocksOn(block.date)
-    if (others.some((o) => o.id !== block.id && overlaps(o, block))) throw new NoRoomError()
-  }
-  await db.blocks.put({ ...block, updatedAt: Date.now() })
-}
+/** Finishing a task's block finishes the task, and reopening it brings the task back. */
+export const setDone = (block: Block, done: boolean) =>
+  change(`${done ? 'Finished' : 'Reopened'} ${block.label}`, block.date, async (tx) => {
+    await patchBlock(tx, block, { done })
+    const activity = block.activityId ? await db.activities.get(block.activityId) : undefined
+    if (activity?.kind === 'task')
+      await tx.patch('activities', activity.id, { doneAt: done ? Date.now() : null })
+  })
 
-export function addBlock(fields: BlockFields): Promise<UndoStep> {
-  return db.transaction('rw', db.blocks, async () => {
-    const id = crypto.randomUUID()
-    await save({ ...fields, id, updatedAt: 0, deletedAt: null })
-    return {
-      id,
-      date: fields.date,
-      message: `Added ${fields.label}`,
-      restore: { deletedAt: Date.now() },
+export const blockFrom = (a: Activity, date: string, startMin: number, lengthMin: number): BlockFields =>
+  ({ date, startMin, lengthMin, label: a.title, activityId: a.id, ink: false, done: false })
+
+/** Puts an activity in the earliest gap that fits, from the given minute on. */
+export const placeEarliest = (a: Activity, date: string, from: number, to: number) =>
+  change(`Added ${a.title}`, date, async (tx) => {
+    const open = gaps(await blocksOn(date), { from: Math.ceil(from / SNAP) * SNAP, to })
+    const gap = open.find((g) => g.to - g.from >= a.defaultLength)
+    if (!gap) throw new Error(`No gap long enough for ${a.title} today.`)
+    await tx.add('blocks', blockFrom(a, date, gap.from, a.defaultLength))
+  })
+
+/** Copies a day template onto a date. Items slide to the nearest gap if their time is taken. */
+export async function applyTemplate(name: string, items: PlanItem[], date: string) {
+  let skipped = 0
+  const step = await change(`Applied ${name}`, date, async (tx) => {
+    const day: { startMin: number; lengthMin: number }[] = await blocksOn(date)
+    for (const i of [...items].sort((a, b) => a.startMin - b.startMin)) {
+      const start = nearestFit(day, i.startMin, i.lengthMin)
+      if (start === null) {
+        skipped++
+        continue
+      }
+      const { startMin: _, id: __, ...rest } = i
+      await tx.add('blocks', { ...rest, startMin: start, date, done: false })
+      day.push({ startMin: start, lengthMin: i.lengthMin })
     }
   })
+  if (step && skipped) step.message += `, but ${skipped} did not fit`
+  return step
 }
 
-/** Applies a change. Returns null when there was nothing to change. */
-export function changeBlock(id: string, change: Change, verb: string): Promise<UndoStep | null> {
-  return db.transaction('rw', db.blocks, async () => {
-    const block = await db.blocks.get(id)
-    if (!block || block.deletedAt !== null) return null
-    const keys = (Object.keys(change) as (keyof Change)[]).filter((k) => change[k] !== block[k])
-    if (!keys.length) return null
-    await save({ ...block, ...change })
-    return {
-      id,
-      date: block.date,
-      message: `${verb} ${change.label ?? block.label}`,
-      restore: Object.fromEntries(keys.map((k) => [k, block[k]])) as Change,
+/** Carries a one-off change of a repeated block forward to every later date. */
+export const applyFromNow = (id: string, removed: boolean) => {
+  const origin = originOf(id)!
+  return change(removed ? 'Deleted from now on' : 'Changed from now on', origin.date, async (tx) => {
+    const row = await db.blocks.get(id)
+    const cycle = await db.cycles.get(origin.cycleId)
+    if (!row || !cycle) return
+    const fields = {
+      startMin: row.startMin, lengthMin: row.lengthMin, label: row.label,
+      ink: row.ink, activityId: row.activityId,
     }
+    if (origin.kind === 'template') {
+      const template = (await db.templates.toArray()).find((t) => t.items.some((i) => i.id === origin.itemId))
+      if (!template) return
+      await tx.patch('templates', template.id, {
+        items: removed
+          ? template.items.filter((i) => i.id !== origin.itemId)
+          : template.items.map((i) => (i.id === origin.itemId ? { ...i, ...fields } : i)),
+      })
+      return
+    }
+    const item = cycle.items.find((i) => i.id === origin.itemId)
+    if (!item) return
+    const newId = crypto.randomUUID()
+    const items = cycle.items.map((i) =>
+      i.id === item.id ? { ...i, until: addDays(origin.date, -1) } : i,
+    )
+    if (!removed) items.push({ ...item, ...fields, id: newId, from: origin.date })
+    // Later one-off changes belong to the old item, so they move across to the new one.
+    const prefix = occurrenceId('c', cycle.id, item.id, '')
+    const later = await db.blocks
+      .filter((b) => !b.void && b.id.startsWith(prefix) && b.id.slice(prefix.length) >= origin.date)
+      .toArray()
+    for (const b of later) {
+      if (b.deletedAt === null) await tx.remove('blocks', b.id)
+      if (removed) continue
+      const nextId = occurrenceId('c', cycle.id, newId, b.id.slice(prefix.length))
+      await tx.put('blocks', nextId, fieldsOf(b))
+      if (b.deletedAt !== null) await tx.remove('blocks', nextId)
+    }
+    await tx.patch('cycles', cycle.id, { items })
   })
 }
 
-export const deleteBlock = (id: string) => changeBlock(id, { deletedAt: Date.now() }, 'Deleted')
-
-export function undo(step: UndoStep): Promise<void> {
-  return db.transaction('rw', db.blocks, async () => {
-    const block = await db.blocks.get(step.id)
-    if (block) await save({ ...block, ...step.restore })
-  })
-}
