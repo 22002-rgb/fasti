@@ -12,5 +12,9 @@
   // One private SQLite database. Cloudflare creates it on the first deploy.
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  // Trial copies of a branch each get their own empty database.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] }
+  },
   "observability": { "enabled": true }
 }
