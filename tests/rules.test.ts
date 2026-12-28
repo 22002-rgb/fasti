@@ -1,0 +1,124 @@
+import 'fake-indexeddb/auto'
+import * as ece from 'http_ece'
+import { createECDH, randomBytes, webcrypto } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { mustToday } from '../shared/activities'
+import { isThinning } from '../shared/campaigns'
+import type { Activity, Block, Campaign, Checkin, Tab, Vow } from '../shared/records'
+import { momentOf, remindersBetween, reminderText } from '../shared/schedule'
+import { checkinId, heldDays } from '../shared/vows'
+import { db } from '../src/data/db'
+import { blocksOn, settleDay } from '../src/data/store'
+import { encrypt, fromB64url, newVapidKeys, vapidHeader } from '../worker/push'
+
+const base = { updatedAt: 1, deletedAt: null }
+const vow = (id: string, times: number[], startCount = 0): Vow =>
+  ({ ...base, id, name: id, times, startCount, active: true })
+const mark = (vowId: string, date: string, time: number, state: Checkin['state']): Checkin =>
+  ({ ...base, id: checkinId(vowId, date, time), vowId, date, time, state })
+
+describe('vow counts', () => {
+  const v = vow('v', [480, 600], 40)
+  it('adds to the starting count, and blank days never reset it', () => {
+    expect(heldDays(v, [])).toBe(40)
+    expect(heldDays(v, [
+      mark('v', '2027-01-01', 480, 'held'), mark('v', '2027-01-01', 600, 'held'),
+      mark('v', '2027-01-02', 480, 'blank'), mark('v', '2027-01-09', 480, 'held'),
+    ])).toBe(42)
+  })
+  it('starts again after a confirmed slip, and a slip spoils its own day', () => {
+    expect(heldDays(v, [
+      mark('v', '2027-01-01', 480, 'held'), mark('v', '2027-01-02', 480, 'held'),
+      mark('v', '2027-01-02', 600, 'slipped'), mark('v', '2027-01-03', 480, 'held'),
+    ])).toBe(1)
+  })
+})
+
+describe('reminders', () => {
+  const day = (d: string, h: number) => Date.parse(`${d}T00:00:00Z`) + h * 3_600_000
+  it('sends one per time, covering every vow due and skipping answered ones', () => {
+    const vows = [vow('games', [480, 600]), vow('scrolling', [480])]
+    const all = remindersBetween(vows, [], 'UTC', day('2027-01-05', 6), day('2027-01-05', 12))
+    expect(all.map(reminderText)).toEqual([
+      { title: '8am check-in', body: 'games, scrolling' }, { title: '10am check-in', body: 'games' },
+    ])
+    const answered = [mark('games', '2027-01-05', 480, 'held'), mark('games', '2027-01-05', 600, 'held')]
+    expect(remindersBetween(vows, answered, 'UTC', day('2027-01-05', 6), day('2027-01-05', 12))
+      .map((r) => r.vows.map((v) => v.name))).toEqual([['scrolling']])
+  })
+  it('follows the time zone, clock changes and late nights', () => {
+    const iso = (z: string, d: string, m: number) => new Date(momentOf(z, d, m)).toISOString()
+    expect(iso('Australia/Sydney', '2027-01-05', 480)).toBe('2027-01-04T21:00:00.000Z')
+    expect(iso('Europe/Rome', '2027-03-27', 480)).toBe('2027-03-27T07:00:00.000Z')
+    expect(iso('Europe/Rome', '2027-03-28', 480)).toBe('2027-03-28T06:00:00.000Z')
+    expect(iso('UTC', '2027-01-05', 1500)).toBe('2027-01-06T01:00:00.000Z')
+  })
+})
+
+describe('Must today', () => {
+  const tabs = [{ ...base, id: 'm', name: 'Must', order: 0, must: true }] as Tab[]
+  const act = (id: string, dueDate: string | null = null, more: Partial<Activity> = {}) =>
+    ({ ...base, id, title: id, tabId: 'm', kind: 'task', dueDate, doneAt: null, ...more }) as Activity
+  const block = (activityId: string, startMin: number, done = false) =>
+    ({ ...base, id: activityId, date: '', activityId, startMin, lengthMin: 60, done }) as Block
+  const list = (a: Activity[], b: Block[] = [], now = 600) =>
+    mustToday(a, tabs, b, '2027-01-05', now).map((x) => x.id)
+  it('puts the most urgent first and leaves out far-off, finished and other-tab items', () => {
+    expect(list([
+      act('someday'), act('friday', '2027-01-08'), act('late', '2027-01-02'),
+      act('march', '2027-03-01'), act('done', null, { doneAt: 1 }), act('other', null, { tabId: 'x' }),
+    ])).toEqual(['late', 'friday', 'someday'])
+  })
+  it('drops an item once placed and returns it if the block passes unfinished', () => {
+    expect(list([act('gym')], [block('gym', 700)])).toEqual([])
+    expect(list([act('gym')], [block('gym', 500)])).toEqual(['gym'])
+    expect(list([act('gym')], [block('gym', 500, true)])).toEqual([])
+  })
+})
+
+it('flags a campaign after two full weeks under target, not before', () => {
+  const c = { ...base, id: 'c', status: 'active', weeklyTarget: 120, startDate: '2027-01-04' } as Campaign
+  const weeks = new Map([['2027-01-04', 60], ['2027-01-11', 60]])
+  expect(isThinning(c, weeks, '2027-01-14')).toBe(false)
+  expect(isThinning(c, weeks, '2027-01-18')).toBe(true)
+  expect(isThinning(c, new Map([['2027-01-11', 120]]), '2027-01-18')).toBe(false)
+})
+
+it('settles blocks two devices put at the same time, the same way in either order', async () => {
+  const b = (id: string, updatedAt: number, startMin: number) => ({
+    ...base, id, updatedAt, date: '2027-01-05', startMin, lengthMin: 60, label: id,
+    activityId: null, ink: false, done: false, dirty: 0 as const,
+  })
+  const results = []
+  for (const order of [['a', 'b'], ['b', 'a']]) {
+    await db.blocks.clear()
+    for (const id of order) await db.blocks.put(b(id, id === 'a' ? 5 : 9, id === 'a' ? 600 : 630))
+    await settleDay('2027-01-05')
+    results.push((await blocksOn('2027-01-05')).map((x) => [x.id, x.startMin, x.updatedAt]))
+  }
+  expect(results[0]).toEqual([['a', 600, 5], ['b', 660, 10]])
+  expect(results[1]).toEqual(results[0])
+})
+
+it('encrypts a push message that an independent library can read, and signs its sender', async () => {
+  const device = createECDH('prime256v1')
+  const auth = randomBytes(16)
+  const sub = {
+    endpoint: 'https://push.example/abc',
+    keys: { p256dh: device.generateKeys().toString('base64url'), auth: auth.toString('base64url') },
+  }
+  const sealed = await encrypt(sub, 'No games, No scrolling')
+  const read = ece.decrypt(Buffer.from(sealed), {
+    version: 'aes128gcm', privateKey: device, authSecret: auth.toString('base64url'),
+  })
+  expect(read.toString()).toBe('No games, No scrolling')
+
+  const keys = await newVapidKeys()
+  const token = /t=([^,]+), k=/.exec(await vapidHeader(keys, sub.endpoint, 'https://fasti.example'))![1]
+  const [head, body, sig] = token.split('.')
+  const key = await webcrypto.subtle.importKey(
+    'raw', fromB64url(keys.publicKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+  expect(await webcrypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' }, key, fromB64url(sig), new TextEncoder().encode(`${head}.${body}`))).toBe(true)
+  expect(JSON.parse(Buffer.from(body, 'base64url').toString()).aud).toBe('https://push.example')
+})

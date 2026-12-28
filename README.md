@@ -2,15 +2,18 @@
 
 Today at a glance, and the year behind it. See [BRIEF.md](BRIEF.md) for the design.
 
-Built so far: step 1, the Hodie timeline. Blocks are stored on each device until sync arrives in step 4.
+The whole skeleton is in place: Hodie, Vota, Ordo, Annus, Expeditiones, Census, sync, sign-in and check-in notifications. Annus and Expeditiones are first versions, waiting for their design session.
 
 ```bash
 npm install
-npm run dev     # run locally
-npm test        # rules and storage
-npm run e2e     # computer and phone browser tests
+npm run dev     # the app alone, without the server
+npm test        # rules, storage and encryption
+npm run e2e     # computer, phone and server browser tests
 ```
 
-- `src/domain`: the rules for time, gaps and resizing
-- `src/data`: on-device storage and undo; every block change goes through `blocks.ts`
-- `src/hodie`: the day screen
+- `shared`: rules used by both the app and the server: time, gaps, repeats, vow counts, reminders
+- `src/data`: on-device storage, undo and sync; every change goes through `change` in `store.ts`
+- `src/hodie`, `src/pages`: the screens
+- `worker`: the Cloudflare server. One private database holds synced records, passkeys and devices
+
+Sync keeps the latest change to each record. Repeated blocks are worked out from their cycle, and only one-off changes to them are saved.

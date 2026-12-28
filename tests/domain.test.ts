@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { gaps, nearestFit, resize, visibleRange } from '../src/domain/layout'
-import { addDays, fastiNow, formatDate, formatLength, formatTime } from '../src/domain/time'
+import { gaps, nearestFit, resize, visibleRange } from '../shared/layout'
+import { addDays, fastiNow, formatDate, formatLength, formatTime } from '../shared/time'
 
 const slot = (startMin: number, lengthMin: number) => ({ startMin, lengthMin })
 

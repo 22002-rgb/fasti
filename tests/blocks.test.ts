@@ -1,18 +1,26 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, it } from 'vitest'
-import { addBlock, type BlockFields, blocksOn, changeBlock, deleteBlock, NoRoomError, undo, type UndoStep } from '../src/data/blocks'
+import { addBlock as add, type BlockFields, changeBlock as changeB, deleteBlock as deleteB } from '../src/data/blocks'
 import { db } from '../src/data/db'
-import { nearestFit, overlaps, resize } from '../src/domain/layout'
+import { blocksOn, undo, type UndoStep } from '../src/data/store'
+import { nearestFit, overlaps, resize } from '../shared/layout'
 
 const DATE = '2026-12-29'
 const fields = (startMin: number, lengthMin: number, label = 'Read'): BlockFields => ({
   date: DATE, startMin, lengthMin, label, activityId: null, ink: false, done: false,
 })
 beforeEach(() => db.blocks.clear())
+const addBlock = async (f: BlockFields) => {
+  const step = (await add(f))!
+  return { ...step, id: step.restore[0].id }
+}
+const get = async (id: string) => (await blocksOn(DATE)).find((b) => b.id === id)!
+const changeBlock = async (id: string, f: Partial<BlockFields>, verb: string) => changeB(await get(id), f, verb)
+const deleteBlock = async (id: string) => deleteB(await get(id))
 
 it('refuses overlaps and times outside the day', async () => {
   await addBlock(fields(600, 60))
-  await expect(addBlock(fields(630, 60))).rejects.toThrow(NoRoomError)
+  await expect(addBlock(fields(630, 60))).rejects.toThrow('already there')
   await expect(addBlock(fields(285, 30))).rejects.toThrow()
   await expect(addBlock(fields(607, 30))).rejects.toThrow()
   await addBlock(fields(660, 60))

@@ -9,7 +9,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        importScripts: ['push.js'],
+        navigateFallbackDenylist: [/^\/api\//],
+      },
       manifest: {
         id: '/',
         name: 'Fasti',

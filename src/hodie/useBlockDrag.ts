@@ -1,6 +1,6 @@
 import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef, useState } from 'react'
-import type { Block } from '../data/db'
-import { nearestFit, type Range, resize, type Slot } from '../domain/layout'
+import { nearestFit, type Range, resize, type Slot } from '../../shared/layout'
+import type { Block } from '../../shared/records'
 
 const HOLD_MS = 350
 const MOUSE_SLOP = 4
@@ -8,6 +8,14 @@ const TOUCH_SLOP = 10
 const SCROLL_ZONE = 70
 
 export type DragMode = 'move' | 'start' | 'end'
+
+/** What is being dragged: a block on the day, or an activity not yet on it. */
+export interface Source {
+  id: string
+  label: string
+  startMin: number | null
+  lengthMin: number
+}
 
 export interface Drag {
   id: string
@@ -17,6 +25,8 @@ export interface Drag {
   /** Where it will land, or null when there is no room. */
   landing: Slot | null
   noRoom: boolean
+  /** Set for an activity from the tray, which follows the pointer until it lands. */
+  ghost: { x: number; y: number; label: string } | null
 }
 
 interface Options {
@@ -24,7 +34,7 @@ interface Options {
   blocks: Block[]
   range: Range
   pxPerMin: number
-  onDrop: (block: Block, slot: Slot, mode: DragMode) => Promise<boolean>
+  onDrop: (source: Source, slot: Slot, mode: DragMode) => Promise<boolean>
 }
 
 export function useBlockDrag(options: Options) {
@@ -44,7 +54,7 @@ export function useBlockDrag(options: Options) {
   }, [options.blocks])
   useEffect(() => () => stop.current?.(), [])
 
-  function begin(e: ReactPointerEvent<HTMLElement>, block: Block, mode: DragMode) {
+  function begin(e: ReactPointerEvent<HTMLElement>, block: Source, mode: DragMode) {
     if (e.button !== 0 || !e.isPrimary || stop.current || settling.current) return
     e.stopPropagation()
     const { pointerId, clientX: x0, clientY: y0 } = e
@@ -54,8 +64,12 @@ export function useBlockDrag(options: Options) {
     const others = blocks.filter((b) => b.id !== block.id)
     const minuteAt = (y: number) =>
       range.from + (y - latest.current.timeline.current!.getBoundingClientRect().top) / pxPerMin
-    const edgeStart = mode === 'end' ? block.startMin + block.lengthMin : block.startMin
-    const grab = minuteAt(y0) - edgeStart
+    const from = block.startMin
+    const grab =
+      from === null
+        ? Math.min(block.lengthMin / 2, 30)
+        : minuteAt(y0) - (mode === 'end' ? from + block.lengthMin : from)
+    let x = x0
     let y = y0
     let lifted = false
     let current: Drag | null = null
@@ -64,18 +78,21 @@ export function useBlockDrag(options: Options) {
     const update = () => {
       const wanted = minuteAt(y) - grab
       if (mode === 'move') {
-        const start = nearestFit(others, wanted, block.lengthMin, range)
+        const box = latest.current.timeline.current!.getBoundingClientRect()
+        const over = from !== null || (x >= box.left && x <= box.right)
+        const start = over ? nearestFit(others, wanted, block.lengthMin, range) : null
         const free = Math.min(Math.max(wanted, range.from), range.to - block.lengthMin)
         current = {
           id: block.id,
           mode,
           shown: { startMin: free, lengthMin: block.lengthMin },
           landing: start === null ? null : { startMin: start, lengthMin: block.lengthMin },
-          noRoom: start === null,
+          noRoom: over && start === null,
+          ghost: from === null ? { x, y, label: block.label } : null,
         }
       } else {
-        const slot = resize(others, block, mode, wanted, range)
-        current = { id: block.id, mode, shown: slot, landing: slot, noRoom: false }
+        const slot = resize(others, { startMin: from!, lengthMin: block.lengthMin }, mode, wanted, range)
+        current = { id: block.id, mode, shown: slot, landing: slot, noRoom: false, ghost: null }
       }
       setDrag(current)
     }
@@ -112,7 +129,7 @@ export function useBlockDrag(options: Options) {
         return
       }
       settling.current = true
-      setDrag({ id: block.id, mode, shown: slot, landing: null, noRoom: false })
+      setDrag({ id: block.id, mode, shown: slot, landing: null, noRoom: false, ghost: null })
       if (!(await latest.current.onDrop(block, slot, mode))) {
         settling.current = false
         setDrag(null)
@@ -121,6 +138,7 @@ export function useBlockDrag(options: Options) {
 
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
+      x = ev.clientX
       y = ev.clientY
       if (lifted) return update()
       const far = Math.hypot(ev.clientX - x0, y - y0)

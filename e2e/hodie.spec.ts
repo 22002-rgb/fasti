@@ -163,8 +163,8 @@ test('days are separate, and undo returns to the day it changed', async ({ page 
 })
 
 test('hours can be changed and stretch for late blocks', async ({ page }) => {
-  await page.getByRole('button', { name: 'Hours' }).click()
-  const panel = page.getByRole('region', { name: 'Hours shown' })
+  await page.getByRole('button', { name: 'Options' }).click()
+  const panel = page.getByRole('region', { name: 'Day options' })
   await panel.getByLabel('To').selectOption('9pm')
   await expect(page.locator('.hour').last()).toHaveText('9pm')
   await panel.getByRole('button', { name: 'Close' }).click()
