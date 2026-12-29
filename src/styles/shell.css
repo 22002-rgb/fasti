@@ -46,6 +46,22 @@
   padding: 0 0.7rem;
   font-size: var(--small);
 }
+.bar-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  color: var(--ink);
+  font-size: var(--small);
+  text-decoration: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+.span-label {
+  min-width: 7.5rem;
+  font-size: var(--small);
+  text-align: center;
+}
 .everywhere {
   display: flex;
   order: 2;
@@ -330,6 +346,15 @@
   }
   .bar nav:not(.filter) {
     margin-left: -0.5rem;
+  }
+  /* A single link sits beside the title instead of taking a row. */
+  .bar:has(.bar-link) h1 {
+    order: -2;
+  }
+  .bar nav:has(.bar-link) {
+    order: -1;
+    width: auto;
+    margin: 0;
   }
   .bar nav > :is(button, .icon-button) {
     min-height: 40px;

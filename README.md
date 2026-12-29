@@ -11,7 +11,7 @@ npm test        # rules, storage and encryption
 npm run e2e     # computer, phone and server browser tests
 ```
 
-- `shared`: rules used by both the app and the server: time, gaps, repeats, vow counts, reminders
+- `shared`: rules used by both the app and the server: time, gaps, repeats, vow counts, goals, the review, reminders
 - `src/data`: on-device storage, undo and sync; every change goes through `change` in `store.ts`
 - `shared/parse.ts`: reads a quick-add line; its phrases are listed in `tests/parse.test.ts`
 - `src/plan`: the timeline and dragging, shared by Today and the week

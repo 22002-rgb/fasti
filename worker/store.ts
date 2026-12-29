@@ -4,9 +4,10 @@ import {
   verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server'
 import {
-  type Checkin, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Vow,
+  type Activity, type Block, type Checkin, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Tab, type Vow,
 } from '../shared/records'
-import { remindersBetween, reminderText } from '../shared/schedule'
+import { type Plan, resolveDay } from '../shared/ordo'
+import { blockNotices, type Notice, remindDates, remindersBetween, reminderText } from '../shared/schedule'
 import type { Env } from './index'
 import { fromB64url, newVapidKeys, send, type Subscription, toB64url, type VapidKeys } from './push'
 
@@ -51,6 +52,7 @@ export class Store extends DurableObject<Env> {
         rev INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id)
       );
       CREATE INDEX IF NOT EXISTS records_rev ON records (rev);
+      CREATE INDEX IF NOT EXISTS records_date ON records (tbl, json_extract(data, '$.date'));
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS credentials (
         id TEXT PRIMARY KEY, public_key TEXT NOT NULL, counter INTEGER NOT NULL, transports TEXT NOT NULL
@@ -110,7 +112,7 @@ export class Store extends DurableObject<Env> {
           this.sql.exec('DELETE FROM devices WHERE endpoint = ?', String(body.endpoint))
           return json({})
         case 'POST push/test':
-          return json({ sent: await this.notify('Fasti', 'Notifications work on this device.') })
+          return json({ sent: await this.notify({ title: 'Fasti', body: 'Notifications work on this device.', tag: 'test' }) })
       }
       throw new Refusal('Not found.', 404)
     } catch (e) {
@@ -270,8 +272,8 @@ export class Store extends DurableObject<Env> {
     this.setMeta('origin', url.origin)
     const moved = validZone(req.timeZone) && req.timeZone !== this.meta('timeZone')
     if (moved) this.setMeta('timeZone', req.timeZone)
-    // Only when it could matter: working out reminders reads the whole check-in history.
-    if (moved || req.changes.some((c) => c.table === 'vows' || c.table === 'checkins'))
+    // Goals and display choices never change what is due.
+    if (moved || req.changes.some((c) => c.table !== 'campaigns' && c.table !== 'prefs'))
       await this.schedule()
 
     const rows = this.rows<{ tbl: string; rev: number; data: string }>(
@@ -310,13 +312,13 @@ export class Store extends DurableObject<Env> {
     return {}
   }
 
-  private async notify(title: string, body: string) {
+  private async notify({ title, body, tag }: Omit<Notice, 'at'>) {
     const keys = await this.vapid()
     const subject = this.meta<string>('origin') ?? 'https://example.com'
     const devices = this.rows<{ endpoint: string; sub: string }>('SELECT endpoint, sub FROM devices')
     await Promise.all(devices.map(async (d) => {
       try {
-        const keep = await send(JSON.parse(d.sub), keys, subject, JSON.stringify({ title, body }))
+        const keep = await send(JSON.parse(d.sub), keys, subject, JSON.stringify({ title, body, tag }))
         if (!keep) this.sql.exec('DELETE FROM devices WHERE endpoint = ?', d.endpoint)
       } catch (e) {
         console.error('push failed', e)
@@ -329,20 +331,48 @@ export class Store extends DurableObject<Env> {
     return this.rows<{ data: string }>('SELECT data FROM records WHERE tbl = ?', name)
       .map((r) => JSON.parse(r.data) as T)
   }
-  private reminders(from: number, to: number) {
-    const zone = this.meta<string>('timeZone') ?? 'UTC'
-    return remindersBetween(this.table<Vow>('vows'), this.table<Checkin>('checkins'), zone, from, to)
+  /** Only the days asked for, so the cost does not grow with the years behind them. */
+  private dated<T>(name: string, from: string, to: string) {
+    return this.rows<{ data: string }>(
+      "SELECT data FROM records WHERE tbl = ? AND json_extract(data, '$.date') BETWEEN ? AND ?", name, from, to)
+      .map((r) => JSON.parse(r.data) as T)
+  }
+  private one<T>(name: string, id: string) {
+    const row = this.rows<{ data: string }>('SELECT data FROM records WHERE tbl = ? AND id = ?', name, id)[0]
+    return row && (JSON.parse(row.data) as T)
   }
 
-  /** Wakes at the next check-in, in the time zone of the device that synced last. */
+  /** Everything to send after `from` and up to `to`: habit check-ins, and blocks that ask for it. */
+  private reminders(from: number, to: number): Notice[] {
+    const zone = this.meta<string>('timeZone') ?? 'UTC'
+    const dates = remindDates(zone, from, to)
+    const span = [dates[0], dates.at(-1)!] as const
+    const checkins = remindersBetween(this.table<Vow>('vows'), this.dated<Checkin>('checkins', ...span), zone, from, to)
+      .map((r) => ({ at: r.at, tag: reminderText(r).title, ...reminderText(r) }))
+    const saved = this.dated<Block>('blocks', ...span)
+    const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), events: this.table('events') }
+    const blocks = dates.flatMap((d) => resolveDay(d, saved.filter((b) => b.date === d), plan).blocks)
+      .filter((b) => typeof b.remind === 'number' && !this.isMust(b))
+    return [...checkins, ...blockNotices(blocks, zone, from, to)].sort((a, b) => a.at - b.at)
+  }
+  /** Must items never notify, whatever their block says. */
+  private isMust(b: Block) {
+    const activity = b.activityId ? this.one<Activity>('activities', b.activityId) : undefined
+    return !!activity && !!this.one<Tab>('tabs', activity.tabId)?.must
+  }
+
+  /** Wakes at the next reminder, in the time zone of the device that synced last. */
   private async schedule() {
     const now = Date.now()
-    const next = this.reminders(now, now + 2 * DAY)[0]
     const current = await this.ctx.storage.getAlarm()
     // An alarm already due must still run, so it is never pushed back.
     if (current !== null && current <= now) return
-    if (!next) await this.ctx.storage.deleteAlarm()
-    else if (current !== next.at) await this.wakeAt(next.at)
+    const next = this.nextWake(now, current ?? undefined)
+    if (current !== next) await this.wakeAt(next)
+  }
+  /** With nothing soon it still wakes daily, so a block weeks ahead is not missed if no device opens. */
+  private nextWake(now: number, otherwise = now + DAY) {
+    return this.reminders(now, now + 2 * DAY)[0]?.at ?? otherwise
   }
   private async wakeAt(at: number) {
     this.setMeta('wakeAt', at)
@@ -354,12 +384,8 @@ export class Store extends DurableObject<Env> {
     const from = Math.max((this.meta<number>('wakeAt') ?? now) - 1, now - STALE)
     // Moved on first, so a retry cannot send the same reminder twice.
     this.setMeta('wakeAt', now + 1)
-    for (const r of this.reminders(from, now)) {
-      const { title, body } = reminderText(r)
-      await this.notify(title, body)
-    }
-    const next = this.reminders(now, now + 2 * DAY)[0]
-    if (next) await this.wakeAt(next.at)
+    for (const r of this.reminders(from, now)) await this.notify(r)
+    await this.wakeAt(this.nextWake(now))
   }
 }
 

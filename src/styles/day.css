@@ -2,7 +2,7 @@ main.day {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
   gap: 2.5rem;
-  padding-bottom: 5rem;
+  padding-bottom: 1.5rem;
 }
 .day > div {
   padding-top: 0.6rem;
@@ -14,7 +14,8 @@ aside {
   display: grid;
   align-content: start;
   gap: 1.75rem;
-  max-height: calc(100dvh - var(--bar, 5.6rem) - 1rem);
+  /* Short enough to stay clear of the bar when the page is scrolled to its end. */
+  max-height: calc(100dvh - var(--bar, 5.6rem) - 2rem);
   padding: 0.2rem 0.25rem 1rem;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -139,6 +140,15 @@ aside h2 {
   color: var(--quiet);
   font-size: 0.75rem;
   line-height: 1.25;
+}
+.when .icon,
+.agenda-block .icon {
+  width: 13px;
+  height: 13px;
+  margin: 0 0 -2px 5px;
+}
+.agenda-block .icon {
+  margin: 0 5px -2px 0;
 }
 .block:not([data-size='full']) .body {
   flex-direction: row;

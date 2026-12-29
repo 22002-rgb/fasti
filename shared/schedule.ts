@@ -1,4 +1,5 @@
-import type { Checkin, Vow } from './records'
+import { endOf } from './layout'
+import type { Block, Checkin, Vow } from './records'
 import { addDays, formatTime } from './time'
 
 /** The local calendar date and minute for a moment in a time zone. */
@@ -26,6 +27,14 @@ export function momentOf(timeZone: string, date: string, minute: number): number
     guess += want - (Date.parse(`${got.date}T00:00:00Z`) + got.minute * 60_000)
   }
   return guess
+}
+
+/** What a device shows. A new one with the same tag takes the place of the last. */
+export interface Notice {
+  at: number
+  title: string
+  body: string
+  tag: string
 }
 
 export interface Reminder {
@@ -62,3 +71,32 @@ export const reminderText = (r: Reminder) => ({
   title: `${formatTime(r.time)} check-in`,
   body: r.vows.map((v) => v.name).join(', '),
 })
+
+/** How long before a block it can remind you, in minutes. */
+export const REMINDERS = [0, 5, 10, 15, 30, 60, 120, 1440]
+const A_DAY = 1440
+
+/** The days whose blocks could remind you after `from` and up to `to`. */
+export function remindDates(timeZone: string, from: number, to: number): string[] {
+  const out: string[] = []
+  const last = addDays(localIn(timeZone, to).date, 2)
+  for (let d = addDays(localIn(timeZone, from).date, -1); d <= last; d = addDays(d, 1)) out.push(d)
+  return out
+}
+
+/** Reminders for blocks that ask for one, unless they are finished. */
+export function blockNotices(blocks: Block[], timeZone: string, from: number, to: number): Notice[] {
+  const out: Notice[] = []
+  for (const b of blocks) {
+    if (typeof b.remind !== 'number' || b.done) continue
+    // A day before means the same time on the clock, even if the clocks change that night.
+    const dayBefore = b.remind >= A_DAY
+    const at = momentOf(timeZone, dayBefore ? addDays(b.date, -1) : b.date, b.startMin) - (dayBefore ? 0 : b.remind * 60_000)
+    if (at <= from || at > to) continue
+    out.push({
+      at, title: b.label, tag: `${b.date} ${b.startMin}`,
+      body: `${dayBefore ? 'Tomorrow, ' : ''}${formatTime(b.startMin)} to ${formatTime(endOf(b))}`,
+    })
+  }
+  return out.sort((a, b) => a.at - b.at)
+}

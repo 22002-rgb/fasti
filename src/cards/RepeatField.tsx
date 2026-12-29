@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { originOf, repeatsOf } from '../../shared/ordo'
 import type { Block } from '../../shared/records'
 import { weekday } from '../../shared/time'
@@ -7,15 +8,15 @@ import { Choice } from '../ui/fields'
 import { REPEATS, repeatLabel } from '../ui/repeats'
 
 /** How often a block comes back. Changing it leaves earlier days as they were. */
-export function RepeatField({ block }: { block: Block }) {
+export function RepeatField({ block, children }: { block: Block; children?: ReactNode }) {
   const { run, open } = useApp()
   const cycles = useRows('cycles')
   if (!cycles) return null
   if (originOf(block.id)?.kind === 'template')
-    return <p className="key">Comes from a day template. <a href="#patterns">Change it there</a></p>
+    return <>{children}<p className="key">Comes from a day template. <a href="#patterns">Change it there</a></p></>
   const now = repeatsOf(block, cycles)
   if (now?.pattern)
-    return <p className="key">{repeatLabel(now)}, in {now.pattern}. <a href="#patterns">Change it there</a></p>
+    return <>{children}<p className="key">{repeatLabel(now)}, in {now.pattern}. <a href="#patterns">Change it there</a></p></>
 
   const day = weekday(block.date)
   const key = (weeks: number, days: number[]) => `${weeks}:${days}`
@@ -31,7 +32,7 @@ export function RepeatField({ block }: { block: Block }) {
     if (await run(saved)) open({ kind: 'block', id, date: block.date })
   }
   return (
-    <div className={now ? 'pair' : undefined}>
+    <div className="pair">
       <Choice label="Repeat" value={value} options={options} onChange={(v) => void choose(v)} />
       {now && (
         <label>
@@ -39,6 +40,7 @@ export function RepeatField({ block }: { block: Block }) {
           <input type="date" min={block.date} value={now.until ?? ''} onChange={(e) => void run(setRepeatEnd(block, e.target.value || null))} />
         </label>
       )}
+      {children}
     </div>
   )
 }

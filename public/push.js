@@ -1,8 +1,9 @@
-// Loaded by the service worker. Shows check-ins even when Fasti is closed.
+// Loaded by the service worker. Shows check-ins and reminders even when Fasti is closed.
 self.addEventListener('push', (event) => {
-  const { title = 'Fasti', body = '' } = event.data ? event.data.json() : {}
+  const { title = 'Fasti', body = '', tag = title } = event.data ? event.data.json() : {}
   event.waitUntil(
-    self.registration.showNotification(title, { body, icon: '/icon-192.png', tag: title }),
+    // A new one with the same tag still makes itself heard.
+    self.registration.showNotification(title, { body, tag, renotify: true, icon: '/icon-192.png' }),
   )
 })
 self.addEventListener('notificationclick', (event) => {

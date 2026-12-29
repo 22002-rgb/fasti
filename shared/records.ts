@@ -14,6 +14,8 @@ export interface Block extends Base {
   activityId: string | null
   ink: boolean
   done: boolean
+  /** Minutes before it starts to send a reminder. None unless chosen. */
+  remind?: number | null
   /** Undone before it counted, so a repeated block shows its usual plan again. */
   void?: boolean
 }
@@ -68,6 +70,7 @@ export interface PlanItem {
   label: string
   ink: boolean
   activityId: string | null
+  remind?: number | null
 }
 export interface CycleItem extends PlanItem {
   week: number
