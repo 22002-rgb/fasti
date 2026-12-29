@@ -1,14 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isThinning, weeklyMinutes } from '../../shared/campaigns'
 import type { Activity, Block, CalendarEvent, Campaign } from '../../shared/records'
 import { addDays, DAY_END, daysBetween, formatLength, mondayOf, shortDate } from '../../shared/time'
 import { placeEarliest } from '../data/blocks'
 import { db } from '../data/db'
 import { change } from '../data/store'
-import { ActivityCard, newActivity } from '../hodie/ActivityCard'
+import { newActivity } from '../cards/ActivityCard'
 import { useApp, useRows, useTabs } from '../ui/app'
 import { AddLine, Choice, DeleteButton, Panel, SavedText } from '../ui/fields'
+import { Icon } from '../ui/Icon'
+import { Bar } from '../ui/Shell'
 
 const MOST = 5
 const hours = (m: number) => (m ? formatLength(m) : '0h')
@@ -59,7 +61,7 @@ function Band(p: { campaign: Campaign; weeks: Map<string, number>; events: Calen
   )
 }
 
-function CampaignPanel(p: {
+function GoalCard(p: {
   campaign: Campaign
   weeks: Map<string, number>
   activities: Activity[]
@@ -75,10 +77,10 @@ function CampaignPanel(p: {
   const recent = [...p.weeks].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8)
   const setMilestones = (milestones: Campaign['milestones']) => save({ milestones })
   return (
-    <Panel title="Campaign" onClose={p.onClose}>
+    <Panel title="Goal" onClose={p.onClose}>
       <div className="form">
         <SavedText label="Name" value={c.title} required onSave={(title) => save({ title })} />
-        <SavedText label="Victory: what does winning look like?" value={c.victory} lines={2} onSave={(victory) => save({ victory })} />
+        <SavedText label="What does winning look like?" value={c.victory} lines={2} onSave={(victory) => save({ victory })} />
         <div className="pair">
           <label>Deadline<input type="date" value={c.deadline} onChange={(e) => e.target.value && save({ deadline: e.target.value })} /></label>
           <Choice label="Weekly target" value={c.weeklyTarget} options={TARGETS} onChange={(weeklyTarget) => save({ weeklyTarget })} />
@@ -89,13 +91,13 @@ function CampaignPanel(p: {
             {todos.map((a) => (
               <li key={a.id}>
                 <button type="button" className="link" onClick={() => p.onOpen(a)}>{a.title}</button>
-                <button type="button" onClick={() => void run(placeEarliest(a, now.date, now.minute, DAY_END))} aria-label={`Pencil ${a.title} in today`}>Pencil in</button>
+                <button type="button" onClick={() => void run(placeEarliest(a, now.date, now.minute, DAY_END))} aria-label={`Place ${a.title} today`}>Place today</button>
               </li>
             ))}
           </ul>
           {tabs[0] && (
             <AddLine
-              label="New to-do for this campaign"
+              label="New to-do for this goal"
               onAdd={(title) =>
                 void run(change(`Added ${title}`, null, (tx) => {
                   const tab = tabs.find((t) => !t.must) ?? tabs[0]
@@ -113,7 +115,7 @@ function CampaignPanel(p: {
                   <input type="checkbox" checked={m.done} onChange={() => setMilestones(c.milestones.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))} />
                   {m.text}
                 </label>
-                <button type="button" aria-label={`Remove ${m.text}`} onClick={() => setMilestones(c.milestones.filter((x) => x.id !== m.id))}>×</button>
+                <button type="button" aria-label={`Remove ${m.text}`} className="icon-button" onClick={() => setMilestones(c.milestones.filter((x) => x.id !== m.id))}><Icon name="close" /></button>
               </li>
             ))}
           </ul>
@@ -126,10 +128,10 @@ function CampaignPanel(p: {
           </table>
         )}
         <div className="pair">
-          <button type="button" className="primary" onClick={() => { p.onClose(); save({ status: 'won', closedOn: now.date }, `Won ${c.title}`) }}>Declare victory</button>
+          <button type="button" className="primary" onClick={() => { p.onClose(); save({ status: 'won', closedOn: now.date }, `Achieved ${c.title}`) }}>Mark achieved</button>
           <button type="button" onClick={() => { p.onClose(); save({ status: 'retired', closedOn: now.date }, `Retired ${c.title}`) }}>Retire</button>
         </div>
-        <DeleteButton what="campaign" onDelete={() => { p.onClose(); void run(change(`Deleted ${c.title}`, null, (tx) => tx.remove('campaigns', c.id))) }} />
+        <DeleteButton what="goal" onDelete={() => { p.onClose(); void run(change(`Deleted ${c.title}`, null, (tx) => tx.remove('campaigns', c.id))) }} />
       </div>
     </Panel>
   )
@@ -137,23 +139,22 @@ function CampaignPanel(p: {
 
 const NONE: Block[] = []
 
-export function Expeditiones() {
-  const { run, now } = useApp()
+export function Goals({ view }: { view: string }) {
+  const { run, now, open: openCard } = useApp()
   const campaigns = useRows('campaigns') ?? []
   const activities = useRows('activities') ?? []
   const events = useRows('events') ?? []
   const blocks = useLiveQuery(() => db.blocks.filter((b) => b.done && b.deletedAt === null).toArray(), []) ?? NONE
-  const [openId, setOpen] = useState<string | null>(null)
-  const [activityId, setActivity] = useState<string | null>(null)
+  const [openId, setOpen] = useState<string | null>(view || null)
+  // A search result can point at one goal.
+  useEffect(() => setOpen(view || null), [view])
   const active = campaigns.filter((c) => c.status === 'active').sort((a, b) => a.deadline.localeCompare(b.deadline))
   const won = campaigns.filter((c) => c.status === 'won').sort((a, b) => b.closedOn!.localeCompare(a.closedOn!))
   const open = active.find((c) => c.id === openId)
-  const activity = activities.find((a) => a.id === activityId)
   return (
     <>
-      <header className="bar"><h1>Expeditiones</h1></header>
-      <main data-panel={open || activity ? '' : undefined}>
-        <div>
+      <Bar title="Goals" />
+      <main className="page">
           {active.length > 0 && (
             <div className="months" aria-hidden="true"><span>Jan</span><span>Apr</span><span>Jul</span><span>Oct</span></div>
           )}
@@ -161,7 +162,7 @@ export function Expeditiones() {
             const weeks = weeklyMinutes(c, activities, blocks)
             const thinning = isThinning(c, weeks, now.date)
             return (
-              <button key={c.id} type="button" className="campaign" onClick={() => { setActivity(null); setOpen(c.id) }}>
+              <button key={c.id} type="button" className="campaign" onClick={() => setOpen(c.id)}>
                 <span className="campaign-head">
                   <b>{c.title}</b>
                   <small>
@@ -176,7 +177,7 @@ export function Expeditiones() {
           {active.length > 0 && <p className="key">Width is hours put in lately. Dashes are what is left. The diamond is the deadline. Shaded: holiday.</p>}
           {active.length < MOST ? (
             <AddLine
-              label="Name a new campaign"
+              label="Name a new goal"
               onAdd={(title) =>
                 void run(change(`Added ${title}`, null, async (tx) => {
                   const id = await tx.add('campaigns', {
@@ -186,28 +187,25 @@ export function Expeditiones() {
                   setOpen(id)
                 }))}
             />
-          ) : <p>Five campaigns is the most at once. Win or retire one to start another.</p>}
+          ) : <p>Five goals is the most at once. Achieve or retire one to start another.</p>}
           {won.length > 0 && (
             <section className="gestae">
-              <h2>Res Gestae</h2>
+              <h2>Achieved</h2>
               <ul>{won.map((c) => <li key={c.id}><b>{c.title}</b>{c.victory && ` ${c.victory}`} <small>{shortDate(c.closedOn!)} {c.closedOn!.slice(0, 4)}</small></li>)}</ul>
             </section>
           )}
-        </div>
-        <aside>
-          {activity ? <ActivityCard key={activity.id} activity={activity} onClose={() => setActivity(null)} />
-            : open && (
-              <CampaignPanel
-                key={open.id}
-                campaign={open}
-                weeks={weeklyMinutes(open, activities, blocks)}
-                activities={activities}
-                onOpen={(a) => setActivity(a.id)}
-                onClose={() => setOpen(null)}
-              />
-            )}
-        </aside>
+        <p className="line"><a href="#review">Weekly review</a></p>
       </main>
+      {open && (
+        <GoalCard
+          key={open.id}
+          campaign={open}
+          weeks={weeklyMinutes(open, activities, blocks)}
+          activities={activities}
+          onOpen={(a) => { setOpen(null); openCard({ kind: 'activity', id: a.id }) }}
+          onClose={() => { setOpen(null); if (view) location.hash = 'goals' }}
+        />
+      )}
     </>
   )
 }

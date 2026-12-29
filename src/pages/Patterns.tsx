@@ -4,6 +4,8 @@ import { addDays, DAY_END, DAY_NAMES, DAY_START, formatLength, formatTime, monda
 import { change } from '../data/store'
 import { useApp, useRows } from '../ui/app'
 import { AddLine, Choice, DeleteButton, InkField, LengthChoice, SavedText } from '../ui/fields'
+import { Icon } from '../ui/Icon'
+import { Bar } from '../ui/Shell'
 import { overlaps } from '../../shared/layout'
 
 const id = () => crypto.randomUUID()
@@ -15,7 +17,7 @@ function ItemForm(p: { ink: boolean; taken: PlanItem[]; onAdd: (i: PlanItem) => 
   const late = item.startMin + item.lengthMin > DAY_END
   return (
     <form
-      className="panel"
+      className="item-form"
       onSubmit={(e) => {
         e.preventDefault()
         if (clash || late || !item.label.trim()) return
@@ -48,7 +50,7 @@ function Items(p: { items: PlanItem[]; onRemove: (id: string) => void }) {
       {[...p.items].sort((a, b) => a.startMin - b.startMin).map((i) => (
         <li key={i.id}>
           <span>{i.label} <small>{formatTime(i.startMin)} · {formatLength(i.lengthMin)}</small></span>
-          <button type="button" aria-label={`Remove ${i.label}`} onClick={() => p.onRemove(i.id)}>×</button>
+          <button type="button" aria-label={`Remove ${i.label}`} className="icon-button" onClick={() => p.onRemove(i.id)}><Icon name="close" /></button>
         </li>
       ))}
     </ul>
@@ -65,7 +67,7 @@ function CycleCard({ cycle: c, templates }: { cycle: Cycle; templates: Template[
   return (
     <section className="box" aria-label={c.name}>
       <div className="grid-form">
-        <SavedText label="Cycle" value={c.name} required onSave={(name) => save({ name })} />
+        <SavedText label="Name" value={c.name} required onSave={(name) => save({ name })} />
         <Choice
           label="Repeats every"
           value={c.weeks}
@@ -116,7 +118,7 @@ function CycleCard({ cycle: c, templates }: { cycle: Cycle; templates: Template[
           </div>
         </div>
       ))}
-      <DeleteButton what="cycle" onDelete={() => void run(change(`Deleted ${c.name}`, null, (tx) => tx.remove('cycles', c.id)))} />
+      <DeleteButton what="pattern" onDelete={() => void run(change(`Deleted ${c.name}`, null, (tx) => tx.remove('cycles', c.id)))} />
     </section>
   )
 }
@@ -140,25 +142,23 @@ function TemplateCard({ template: t }: { template: Template }) {
   )
 }
 
-export function Ordo() {
+export function Patterns() {
   const { run, now } = useApp()
   const cycles = useRows('cycles') ?? []
   const templates = useRows('templates') ?? []
   return (
     <>
-      <header className="bar"><h1>Ordo</h1></header>
+      <Bar title="Repeats" />
       <main className="page">
-        <h2>Cycles</h2>
-        <p>A repeating pattern of one to four weeks. Holidays on the Annus calendar pause it.</p>
+        <h2>Repeating</h2>
         {cycles.map((c) => <CycleCard key={c.id} cycle={c} templates={templates} />)}
         <AddLine
-          label="Name a new cycle"
+          label="Name a new pattern, such as Semester 1"
           onAdd={(name) =>
             void run(change(`Added ${name}`, null, (tx) =>
               tx.add('cycles', { name, weeks: 1, startDate: mondayOf(now.date), endDate: addDays(mondayOf(now.date), 7 * 13 - 1), items: [], templates: {} })))}
         />
         <h2>Day templates</h2>
-        <p>Apply one from a day's Options, or assign it to days of a cycle above.</p>
         {templates.map((t) => <TemplateCard key={t.id} template={t} />)}
         <AddLine
           label="Name a new day template"

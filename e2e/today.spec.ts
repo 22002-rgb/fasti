@@ -11,17 +11,12 @@ const block = (page: Page, label: string) =>
 const body = (page: Page, label: string) => block(page, label).locator('.body')
 const pxPer15 = (page: Page) => (page.viewportSize()!.width >= 900 ? 16 : 20)
 
-async function add(page: Page, label: string, start: string, length: string, ink = false) {
-  // Enter on open time opens the form wherever the page is scrolled.
-  await page.getByRole('button', { name: /^Open/ }).last().press('Enter')
-  const form = page.getByRole('region', { name: 'New block' })
-  await form.getByLabel('Label').fill(label)
-  await form.getByLabel('Length').selectOption('15m')
-  await form.getByLabel('Starts').selectOption(start)
-  await form.getByLabel('Length').selectOption(length)
-  if (ink) await form.getByRole('radio', { name: 'Ink: fixed' }).check()
-  await form.getByRole('button', { name: 'Add block' }).click()
-  await expect(form).toBeHidden()
+/** Types into quick add, as someone would. */
+async function add(page: Page, label: string, start: string, length: string) {
+  await page.keyboard.press('n')
+  await page.getByLabel('What to add').fill(`${label} today ${start} ${length}`)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Add' })).toBeHidden()
   await expect(block(page, label)).toBeVisible()
 }
 
@@ -61,23 +56,24 @@ test('tapping open time adds a block there', async ({ page }) => {
   const open = page.getByRole('button', { name: /^Open 9:30am/ })
   // 12pm is 150 minutes below 9:30am.
   await open.click({ position: { x: 80, y: 10 * pxPer15(page) + 5 } })
-  const form = page.getByRole('region', { name: 'New block' })
-  await expect(form.getByLabel('Starts').locator('option:checked')).toHaveText('12pm')
-  await form.getByLabel('Label').fill('Read')
+  const form = page.getByRole('region', { name: 'Add' })
+  await expect(form.getByLabel('Time').locator('option:checked')).toHaveText('12pm')
+  await expect(page.locator('.landing')).toBeVisible()
+  await form.getByLabel('What to add').fill('Read')
   await page.keyboard.press('Enter')
   await expect(body(page, 'Read')).toHaveAccessibleName('Read, 12pm to 1pm. Edit')
 })
 
 test('drags, finds the nearest gap, and undoes', async ({ page }) => {
-  await add(page, 'Work', '12pm', '2h', true)
+  await add(page, 'Work', '12pm', '2h')
   await add(page, 'Piano', '10am', '30m')
   await dragBy(page, body(page, 'Piano'), 4 * pxPer15(page), 500)
   await expect(body(page, 'Piano')).toHaveAccessibleName(/11am to 11:30am/)
   // Dropped inside Work, near its top: slides to just before it.
   await dragBy(page, body(page, 'Piano'), 5 * pxPer15(page), 500)
   await expect(body(page, 'Piano')).toHaveAccessibleName(/11:30am to 12pm/)
-  await expect(page.getByRole('region', { name: 'Edit block' })).toBeHidden()
-  const undo = page.getByRole('button', { name: 'Undo' })
+  await expect(page.locator('.panel')).toBeHidden()
+  const undo = page.getByRole('button', { name: 'Undo last change' })
   await undo.click()
   await expect(body(page, 'Piano')).toHaveAccessibleName(/11am to 11:30am/)
   await undo.click()
@@ -99,15 +95,15 @@ test('resizes by the edge and stops at a neighbour', async ({ page }) => {
 test('marks done, edits, deletes, and undoes each', async ({ page }) => {
   await add(page, 'Read', '10am', '1h')
   const circle = page.getByRole('checkbox', { name: 'Read done' })
-  const undo = page.getByRole('button', { name: 'Undo' })
+  const undo = page.getByRole('button', { name: 'Undo last change' })
   await circle.click()
   await expect(circle).toBeChecked()
   await undo.click()
   await expect(circle).not.toBeChecked()
 
   await body(page, 'Read').click()
-  const panel = page.getByRole('region', { name: 'Edit block' })
-  await panel.getByLabel('Label').fill('Read Livy')
+  const panel = page.locator('.panel')
+  await panel.getByLabel('Title').fill('Read Livy')
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(block(page, 'Read Livy')).toBeVisible()
   await undo.click()
@@ -128,7 +124,7 @@ test('Escape cancels a drag', async ({ page }) => {
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(body(page, 'Read')).toHaveAccessibleName(/10am to 11am/)
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Undo last change' })).toBeEnabled()
 })
 
 test('a swipe that starts on a block scrolls and moves nothing', async ({ page }) => {
@@ -157,13 +153,13 @@ test('days are separate, and undo returns to the day it changed', async ({ page 
   await page.getByRole('button', { name: 'Next day' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wednesday 30 December')
   await expect(page.locator('.block')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo last change' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tuesday 29 December')
   await expect(page.locator('.block')).toHaveCount(0)
 })
 
 test('hours can be changed and stretch for late blocks', async ({ page }) => {
-  await page.getByRole('button', { name: 'Options' }).click()
+  await page.getByRole('button', { name: 'Day options' }).click()
   const panel = page.getByRole('region', { name: 'Day options' })
   await panel.getByLabel('To').selectOption('9pm')
   await expect(page.locator('.hour').last()).toHaveText('9pm')
@@ -181,4 +177,42 @@ test('blocks survive a reload with no connection', async ({ page, context }) => 
   await add(page, 'Draw', '2pm', '1h')
   await page.reload()
   await expect(block(page, 'Draw')).toBeVisible()
+})
+
+test('dragging across open time draws a block', async ({ page }) => {
+  test.skip(test.info().project.name !== 'computer')
+  const box = (await page.locator('.timeline').boundingBox())!
+  const now = (await page.locator('.now').boundingBox())!
+  // The now line is at 9:20am, so 100 minutes below it is 11am.
+  const y = now.y + 100 * (16 / 15) + 2
+  await page.mouse.move(box.x + 300, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 300, y + 88, { steps: 6 })
+  await page.mouse.up()
+  const form = page.getByRole('region', { name: 'Add' })
+  await expect(form.getByLabel('Time').locator('option:checked')).toHaveText('11am')
+  await expect(form.getByLabel('Length').locator('option:checked')).toHaveText('1h 30m')
+  await page.keyboard.type('Draw')
+  await page.keyboard.press('Enter')
+  await expect(body(page, 'Draw')).toHaveAccessibleName(/11am to 12:30pm/)
+})
+
+test('a press elsewhere only closes a card, and a swipe down closes a sheet', async ({ page }) => {
+  await add(page, 'Read', '10am', '1h')
+  await body(page, 'Read').click()
+  const panel = page.locator('.panel')
+  await expect(panel).toBeVisible()
+  if (test.info().project.name === 'phone') {
+    const head = (await panel.locator('.panel-head').boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 120, y }] })
+    await send('touchStart', head.y + 10)
+    for (let i = 1; i <= 6; i++) await send('touchMove', head.y + 10 + i * 20)
+    await send('touchEnd')
+  } else {
+    await page.locator('.open').last().click({ position: { x: 20, y: 20 } })
+  }
+  await expect(panel).toBeHidden()
+  await expect(page.locator('.block')).toHaveCount(1)
 })

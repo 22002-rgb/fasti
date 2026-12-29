@@ -2,20 +2,21 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { nearestFit } from '../../shared/layout'
 import { resolveDay } from '../../shared/ordo'
-import type { Activity, Block, CalendarEvent, Campaign, EventKind } from '../../shared/records'
+import type { Block, CalendarEvent, Campaign, EventKind } from '../../shared/records'
 import { addDays, DAY_NAMES, formatDate, formatTime, mondayOf, shortDate } from '../../shared/time'
 import { addBlock } from '../data/blocks'
 import { db } from '../data/db'
 import { blocksOn, change, loadPlan } from '../data/store'
-import { ActivityCard, newActivity } from '../hodie/ActivityCard'
-import { useApp, useRows, useTabs } from '../ui/app'
-import { AddLine, Choice, LengthChoice, Panel } from '../ui/fields'
+import { useApp } from '../ui/app'
+import { Choice, LengthChoice, Panel } from '../ui/fields'
+import { Icon } from '../ui/Icon'
+import { Bar } from '../ui/Shell'
 
 type View = 'year' | 'month' | 'week'
 interface Day { date: string; blocks: Block[]; events: CalendarEvent[]; campaigns: Campaign[] }
 
 const KINDS: { value: EventKind; label: string }[] = [
-  { value: 'holiday', label: 'Holiday: pauses cycles' },
+  { value: 'holiday', label: 'Holiday: pauses repeats' },
   { value: 'semester', label: 'Semester date' },
   { value: 'deadline', label: 'Deadline' },
   { value: 'other', label: 'Other' },
@@ -133,10 +134,10 @@ function DatePanel(p: { day: Day; onClose: () => void }) {
         {day.events.map((e) => (
           <li key={e.id}>
             <span>{e.title} <small>{e.kind}{e.endDate > e.startDate && `, ${shortDate(e.startDate)} to ${shortDate(e.endDate)}`}</small></span>
-            <button type="button" aria-label={`Remove ${e.title}`} onClick={() => void run(change(`Removed ${e.title}`, null, (tx) => tx.remove('events', e.id)))}>×</button>
+            <button type="button" className="icon-button" aria-label={`Remove ${e.title}`} onClick={() => void run(change(`Removed ${e.title}`, null, (tx) => tx.remove('events', e.id)))}><Icon name="close" /></button>
           </li>
         ))}
-        {day.campaigns.map((c) => <li key={c.id}><a href="#expeditiones">◆ {c.title} deadline</a></li>)}
+        {day.campaigns.map((c) => <li key={c.id}><a href="#goals">◆ {c.title} deadline</a></li>)}
         {day.blocks.map((b) => <li key={b.id}><span>{b.label} <small>{formatTime(b.startMin)}</small></span></li>)}
       </ul>
       <form
@@ -145,13 +146,13 @@ function DatePanel(p: { day: Day; onClose: () => void }) {
           if (label.trim() && (await run(pencil()))) setLabel('')
         }}
       >
-        <h3>Pencil in a block</h3>
+        <h3>Add a block</h3>
         <label>Label<input required maxLength={120} autoComplete="off" value={label} onChange={(e) => setLabel(e.target.value)} /></label>
         <div className="pair">
           <Choice label="Around" value={startMin} options={starts.map((m) => ({ value: m, label: formatTime(m) }))} onChange={setStart} />
           <LengthChoice value={lengthMin} onChange={setLength} />
         </div>
-        <button type="submit">Pencil in</button>
+        <button type="submit">Add block</button>
       </form>
       <form
         onSubmit={async (e) => {
@@ -174,58 +175,15 @@ function DatePanel(p: { day: Day; onClose: () => void }) {
   )
 }
 
-function Todos({ onOpen }: { onOpen: (a: Activity) => void }) {
-  const { run } = useApp()
-  const tabs = useTabs() ?? []
-  const all = useRows('activities') ?? []
-  const [tabId, setTab] = useState('')
-  const [showDone, setShowDone] = useState(false)
-  const tab = tabs.find((t) => t.id === tabId)
-  const items = all
-    .filter((a) => (!tab || a.tabId === tab.id) && (a.doneAt !== null) === showDone)
-    .sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9') || a.title.localeCompare(b.title))
-  const target = tab ?? tabs[0]
-  return (
-    <section className="box" aria-label="To-dos">
-      <h2>To-dos</h2>
-      <div className="pair">
-        <Choice label="Tab" value={tabId} options={[{ value: '', label: 'All' }, ...tabs.map((t) => ({ value: t.id, label: t.name }))]} onChange={setTab} />
-        <Choice label="Show" value={showDone ? 1 : 0} options={[{ value: 0, label: 'To do' }, { value: 1, label: 'Finished' }]} onChange={(v) => setShowDone(v === 1)} />
-      </div>
-      <ul className="lines">
-        {items.map((a) => (
-          <li key={a.id}>
-            <button type="button" className="link" onClick={() => onOpen(a)}>
-              {a.title} <small>{[tabs.find((t) => t.id === a.tabId)?.name, a.dueDate && `due ${shortDate(a.dueDate)}`].filter(Boolean).join(' · ')}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {target && (
-        <AddLine
-          label={`Add to ${target.name}`}
-          onAdd={(title) => void run(change(`Added ${title}`, null, (tx) => tx.add('activities', newActivity(title, target.id, target.must))))}
-        />
-      )}
-    </section>
-  )
-}
-
-export function Annus() {
+export function Calendar() {
   const { now } = useApp()
-  const [view, setView] = useState<View>('year')
+  const [view, setView] = useState<View>('month')
   const [at, setAt] = useState(now.date)
   const [picked, setPicked] = useState<string | null>(null)
-  const [activityId, setActivity] = useState<string | null>(null)
-  const activity = (useRows('activities') ?? []).find((a) => a.id === activityId)
   const [from, to] = span(view, at)
   const days = useDays(from, to)
   const step = (n: number) =>
     setAt(view === 'week' ? addDays(at, 7 * n) : addMonths(at, view === 'month' ? n : 12 * n))
-  const pick = (d: string) => {
-    setActivity(null)
-    setPicked(d)
-  }
   const title =
     view === 'year' ? at.slice(0, 4)
     : view === 'month' ? `${monthName(at)} ${at.slice(0, 4)}`
@@ -234,46 +192,38 @@ export function Annus() {
 
   return (
     <>
-      <header className="bar">
-        <h1>Annus <span>{title}</span></h1>
+      <Bar title={title}>
         <nav aria-label="Calendar">
-          <button type="button" aria-label="Earlier" onClick={() => step(-1)}>‹</button>
+          <button type="button" className="icon-button" aria-label="Earlier" onClick={() => step(-1)}><Icon name="back" /></button>
           <button type="button" onClick={() => setAt(now.date)}>Today</button>
-          <button type="button" aria-label="Later" onClick={() => step(1)}>›</button>
-          {(['year', 'month', 'week'] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
-              {v[0].toUpperCase() + v.slice(1)}
-            </button>
-          ))}
+          <button type="button" className="icon-button" aria-label="Later" onClick={() => step(1)}><Icon name="next" /></button>
+          <div className="switch" role="group" aria-label="View">
+            {(['week', 'month', 'year'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
+                {v[0].toUpperCase() + v.slice(1)}
+              </button>
+            ))}
+          </div>
         </nav>
-      </header>
-      <main data-panel={day || activity ? '' : undefined}>
-        <div>
-          {view === 'year' ? (
-            <>
-              <div className="year">
-                {Array.from({ length: 12 }, (_, i) => addMonths(`${at.slice(0, 4)}-01-01`, i)).map((m) => (
-                  <MiniMonth key={m} start={m} days={days} onPick={pick} onMonth={() => { setAt(m); setView('month') }} />
-                ))}
-              </div>
-              <p className="key">Shaded: holiday. Underlined: blocks planned. Boxed: a date you marked or a deadline.</p>
-            </>
-          ) : (
-            <div className="month" data-week={view === 'week' ? '' : undefined}>
-              {DAY_NAMES.map((n) => <b key={n}>{n}</b>)}
-              {[...days.values()].map((d) => (
-                <DayCell key={d.date} day={d} full={view === 'week'} dim={view === 'month' && d.date.slice(0, 7) !== at.slice(0, 7)} onPick={() => pick(d.date)} />
-              ))}
-            </div>
-          )}
-          <p className="line"><a href="#ordo">Ordo: cycles and day templates</a> <a href="#census">Census: the weekly review</a></p>
-        </div>
-        <aside>
-          {day && <DatePanel key={day.date} day={day} onClose={() => setPicked(null)} />}
-          {activity && <ActivityCard key={activity.id} activity={activity} onClose={() => setActivity(null)} />}
-          <Todos onOpen={(a) => { setPicked(null); setActivity(a.id) }} />
-        </aside>
+      </Bar>
+      <main className="page">
+        {view === 'year' ? (
+          <div className="year">
+            {Array.from({ length: 12 }, (_, i) => addMonths(`${at.slice(0, 4)}-01-01`, i)).map((m) => (
+              <MiniMonth key={m} start={m} days={days} onPick={setPicked} onMonth={() => { setAt(m); setView('month') }} />
+            ))}
+          </div>
+        ) : (
+          <div className="month" data-week={view === 'week' ? '' : undefined}>
+            {DAY_NAMES.map((n) => <b key={n}>{n}</b>)}
+            {[...days.values()].map((d) => (
+              <DayCell key={d.date} day={d} full={view === 'week'} dim={view === 'month' && d.date.slice(0, 7) !== at.slice(0, 7)} onPick={() => setPicked(d.date)} />
+            ))}
+          </div>
+        )}
+        <p className="line"><a href="#patterns">Repeats and day templates</a></p>
       </main>
+      {day && <DatePanel key={day.date} day={day} onClose={() => setPicked(null)} />}
     </>
   )
 }

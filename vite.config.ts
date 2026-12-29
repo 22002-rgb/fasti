@@ -12,6 +12,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         importScripts: ['push.js'],
+        // Without these a new version waits until every copy of the app is fully closed.
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
@@ -23,6 +26,7 @@ export default defineConfig({
         start_url: '/',
         background_color: '#FAF9F7',
         theme_color: '#FAF9F7',
+        shortcuts: [{ name: 'Add', url: '/#add', icons: [{ src: 'icon-192.png', sizes: '192x192' }] }],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

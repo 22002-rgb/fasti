@@ -1,7 +1,9 @@
-import { type MouseEvent, type RefObject, useLayoutEffect } from 'react'
+import { type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { endOf, gaps, type Range, type Slot } from '../../shared/layout'
 import type { Block } from '../../shared/records'
 import { formatLength, formatTime, SNAP } from '../../shared/time'
+import { justDismissed } from '../ui/Panel'
+import { Tick } from '../cards/ActivityCard'
 import type { useBlockDrag } from './useBlockDrag'
 
 interface Props {
@@ -16,7 +18,7 @@ interface Props {
   selectedId: string | null
   draft: Slot | null
   onOpen: (id: string) => void
-  onPick: (startMin: number, gap: Range) => void
+  onPick: (slot: Slot, gap: Range) => void
   onToggleDone: (block: Block) => void
 }
 
@@ -25,10 +27,14 @@ export function Timeline(p: Props) {
   const ref = p.timeline
   const { drag, begin, suppressClick } = p.dragging
 
+  const [drawn, setDrawn] = useState<Slot | null>(null)
+  const drew = useRef(false)
+
   const place = (s: Slot) => ({
     top: (s.startMin - range.from) * pxPerMin + 1,
     height: s.lengthMin * pxPerMin - 2,
   })
+  const landing = drag?.mode === 'move' ? drag.landing : (drawn ?? p.draft)
   const hours: number[] = []
   for (let m = range.from; m <= range.to; m += 60) hours.push(m)
 
@@ -40,12 +46,53 @@ export function Timeline(p: Props) {
       : [{ ...gap, gap }]
   })
 
+
+  /** With a mouse, dragging across open time draws the block to add. A press alone gives an hour. */
+  const draw = (e: PointerEvent<HTMLElement>, gap: Range) => {
+    drew.current = false
+    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    const minuteAt = (y: number) => range.from + (y - ref.current!.getBoundingClientRect().top) / pxPerMin
+    const y0 = e.clientY
+    const from = minuteAt(y0)
+    let slot: Slot | null = null
+    const move = (ev: globalThis.PointerEvent) => {
+      if (!slot && Math.abs(ev.clientY - y0) < 6) return
+      const to = minuteAt(ev.clientY)
+      const start = Math.max(gap.from, Math.floor(Math.min(from, to) / SNAP) * SNAP)
+      const end = Math.min(gap.to, Math.ceil(Math.max(from, to) / SNAP) * SNAP)
+      slot = { startMin: start, lengthMin: Math.max(SNAP, end - start) }
+      setDrawn(slot)
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('keydown', key)
+      setDrawn(null)
+    }
+    const up = () => {
+      stop()
+      if (!slot) return
+      const drawnSlot = slot
+      drew.current = true
+      // After the click that ends the drag, which would otherwise close what opens here.
+      setTimeout(() => {
+        drew.current = false
+        p.onPick(drawnSlot, gap)
+      })
+    }
+    const key = (ev: KeyboardEvent) => ev.key === 'Escape' && stop()
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('keydown', key)
+  }
+
   const pick = (e: MouseEvent<HTMLElement>, part: Range, gap: Range) => {
-    if (suppressClick.current) return
+    if (suppressClick.current || drew.current || justDismissed(e.nativeEvent)) return
     // A keyboard press has no pointer position, so it takes the start of the gap.
     const offset = e.detail === 0 ? 0 : e.clientY - e.currentTarget.getBoundingClientRect().top
     const at = part.from + Math.floor(offset / pxPerMin / SNAP) * SNAP
-    p.onPick(Math.min(Math.max(at, part.from), part.to - SNAP), gap)
+    const startMin = Math.min(Math.max(at, part.from), part.to - SNAP)
+    p.onPick({ startMin, lengthMin: Math.min(60, gap.to - startMin) }, gap)
   }
 
   // Keep the block being edited, or the new one, clear of the phone's editor sheet.
@@ -54,7 +101,9 @@ export function Timeline(p: Props) {
   useLayoutEffect(() => {
     if (focus === undefined || !window.matchMedia('(max-width: 899px)').matches) return
     const y = ref.current!.getBoundingClientRect().top + (focus - range.from) * pxPerMin
-    if (y < 90 || y > window.innerHeight * 0.4) window.scrollBy({ top: y - 140, behavior: 'smooth' })
+    // At once, not gliding: a scroll still running would cancel a drag begun straight after.
+    const top = (document.querySelector('.bar')?.clientHeight ?? 0) + 24
+    if (y < top || y > window.innerHeight * 0.4) window.scrollBy(0, y - top)
     // Only when the editor opens, not each time the block moves.
   }, [focusKey])
 
@@ -81,21 +130,20 @@ export function Timeline(p: Props) {
               className="open"
               data-gone={gone ? '' : undefined}
               style={place({ startMin: o.from, lengthMin: length })}
+              onPointerDown={(e) => draw(e, o.gap)}
               onClick={(e) => pick(e, o, o.gap)}
               aria-label={`Open ${formatTime(o.from)} to ${formatTime(o.to)}. Add a block`}
             >
               {!('spent' in o) && (
                 <span>
-                  open: {formatLength(length)}
-                  {blocks.length === 0 && !gone && ' · tap to add'}
+                  {formatLength(length)} open
+                  {blocks.length === 0 && !gone && ', tap to add'}
                 </span>
               )}
             </button>
           )
         })}
-        {(drag?.mode === 'move' ? drag.landing : p.draft) && (
-          <div className="landing" style={place((drag?.mode === 'move' ? drag.landing : p.draft)!)} />
-        )}
+        {landing && <div className="landing" style={place(landing)} />}
         {blocks.map((b) => {
           const dragged = drag?.id === b.id ? drag : null
           const slot = dragged?.shown ?? b
@@ -129,16 +177,7 @@ export function Timeline(p: Props) {
                     : `${formatTime(told.startMin)} · ${formatLength(told.lengthMin)}`}
                 </span>
               </button>
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={b.done}
-                aria-label={`${b.label} done`}
-                className="circle"
-                onClick={() => p.onToggleDone(b)}
-              >
-                <i />
-              </button>
+              <Tick label={b.label} done={b.done} onToggle={() => p.onToggleDone(b)} />
               <div className="handle start" onPointerDown={(e) => begin(e, b, 'start')} />
               <div className="handle end" onPointerDown={(e) => begin(e, b, 'end')} />
             </div>

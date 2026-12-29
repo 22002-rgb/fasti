@@ -15,3 +15,15 @@ export function heldDays(vow: Vow, checkins: Checkin[]): number {
 }
 
 export const checkinId = (vowId: string, date: string, time: number) => `${vowId}|${date}|${time}`
+
+/** The latest check-in time already reached, with the habits still blank at it. */
+export function dueCheckin(vows: Vow[], checkins: Checkin[], date: string, minute: number) {
+  const active = vows.filter((v) => v.active && v.deletedAt === null)
+  const time = Math.max(...active.flatMap((v) => v.times).filter((t) => t <= minute))
+  if (!Number.isFinite(time)) return null
+  const answered = new Set(
+    checkins.filter((c) => c.deletedAt === null && c.state !== 'blank').map((c) => c.id),
+  )
+  const due = active.filter((v) => v.times.includes(time) && !answered.has(checkinId(v.id, date, time)))
+  return due.length ? { time, vows: due } : null
+}

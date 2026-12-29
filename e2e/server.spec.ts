@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { type BrowserContext, type CDPSession, expect, type Page, test } from '@playwright/test'
 import * as ece from 'http_ece'
 import { createECDH, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -7,16 +7,23 @@ import { createServer } from 'node:http'
 test.skip(({ isMobile }) => isMobile)
 test.setTimeout(110_000)
 
-async function device(context: BrowserContext): Promise<Page> {
-  const page = await context.newPage()
+const ids = new Map<Page, string>()
+const sessions = new Map<Page, CDPSession>()
+async function addAuthenticator(context: BrowserContext, page: Page) {
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable')
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
       hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
     },
   })
+  ids.set(page, authenticatorId)
+  sessions.set(page, cdp)
+}
+async function device(context: BrowserContext): Promise<Page> {
+  const page = await context.newPage()
+  await addAuthenticator(context, page)
   return page
 }
 const post = (page: Page, path: string, body: unknown) =>
@@ -26,7 +33,7 @@ const post = (page: Page, path: string, body: unknown) =>
   }, [path, JSON.stringify(body)] as const)
 const addBlock = async (page: Page, label: string) => {
   await page.locator('.open').last().press('Enter')
-  await page.getByRole('region', { name: 'New block' }).getByLabel('Label').fill(label)
+  await page.getByLabel('What to add').fill(label)
   await page.keyboard.press('Enter')
   await expect(page.locator('.label', { hasText: label })).toBeVisible()
 }
@@ -50,22 +57,41 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
 
   // Nobody else can join without a code.
   await b.goto('/#settings')
-  await b.getByLabel(/Enter a code/).fill('WRNG-WRNG')
+  await b.getByLabel(/enter a code/).fill('WRNG-WRNG')
   await b.getByRole('button', { name: 'Add this device' }).click()
   await expect(b.getByText('That code is wrong or has expired.')).toBeVisible()
   await a.getByRole('button', { name: 'Get a code' }).click()
   const code = await a.locator('strong').innerText()
-  await b.getByLabel(/Enter a code/).fill(code)
+  await b.getByLabel(/enter a code/).fill(code)
   await b.getByRole('button', { name: 'Add this device' }).click()
   await expect(b.getByText('Up to date')).toBeVisible()
   expect((await post(b, 'auth/link', {})).status).toBe(200)
 
-  await b.goto('/#hodie')
+  await b.goto('/#today')
   await expect(b.locator('.label')).toHaveText('Made before signing in')
+
+  // A third device whose password manager already copied the passkey across.
+  const synced = await browser.newContext()
+  const c = await synced.newPage()
+  const { credentials } = await sessions.get(a)!.send('WebAuthn.getCredentials', { authenticatorId: ids.get(a)! })
+  await addAuthenticator(synced, c)
+  const to = sessions.get(c)!
+  for (const credential of credentials)
+    await to.send('WebAuthn.addCredential', { authenticatorId: ids.get(c)!, credential })
+  await c.goto('/#settings')
+  await a.goto('/#settings')
+  await a.reload()
+  await a.getByRole('button', { name: 'Get a code' }).click()
+  await c.getByLabel(/enter a code/).fill(await a.locator('strong').innerText())
+  await c.getByRole('button', { name: 'Add this device' }).click()
+  await expect(c.getByRole('alert')).toContainText('This device already has your passkey')
+  await c.getByRole('button', { name: 'Sign in with your passkey' }).click()
+  await expect(c.getByText('Up to date')).toBeVisible()
+  await synced.close()
 
   // Offline on one, then back.
   await desk.setOffline(true)
-  await a.goto('/#hodie')
+  await a.goto('/#today')
   await addBlock(a, 'Made offline')
   await desk.setOffline(false)
   await a.evaluate(() => window.dispatchEvent(new Event('online')))
@@ -77,7 +103,7 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
   await b.getByRole('button', { name: 'Sign out and clear' }).click()
   await b.getByRole('button', { name: 'Sign in with your passkey' }).click()
   await expect(b.getByText('Up to date')).toBeVisible()
-  await b.goto('/#hodie')
+  await b.goto('/#today')
   await expect(b.locator('.label', { hasText: 'Made offline' })).toBeVisible()
 
   // A check-in is sent by the server at its time, to a stand-in push service.
