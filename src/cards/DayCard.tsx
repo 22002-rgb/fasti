@@ -1,17 +1,14 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import type { EventKind } from '../../shared/records'
-import { DAY_END, DAY_START, dayLabel, formatDate, formatTime, shortDate } from '../../shared/time'
+import { formatDate, formatTime, shortDate } from '../../shared/time'
 import { useDays } from '../calendar/useDays'
 import { applyTemplate } from '../data/blocks'
-import { DEFAULT_HOURS, getHours, setHours } from '../data/prefs'
 import { change } from '../data/store'
 import { useApp, usePage, useRows } from '../ui/app'
 import { AddLine, Choice, Panel } from '../ui/fields'
 import { Icon } from '../ui/Icon'
+import { DayBox } from '../ui/typed'
 
-const hourList = (from: number, to: number) =>
-  Array.from({ length: (to - from) / 60 + 1 }, (_, i) => from + i * 60).map((m) => ({ value: m, label: formatTime(m) }))
 const KINDS: { value: EventKind; label: string }[] = [
   { value: 'holiday', label: 'Holiday, pauses repeats' },
   { value: 'semester', label: 'Semester date' },
@@ -35,7 +32,7 @@ function MarkForm({ date }: { date: string }) {
       <label>Name<input required maxLength={120} autoComplete="off" value={event.title} onChange={(e) => setEvent({ ...event, title: e.target.value })} /></label>
       <div className="pair">
         <Choice label="Kind" value={event.kind} options={KINDS} onChange={(kind) => setEvent({ ...event, kind })} />
-        <label>Until<input type="date" min={date} value={event.endDate} onChange={(e) => setEvent({ ...event, endDate: e.target.value || date })} /></label>
+        <DayBox label="Until" value={event.endDate} onChange={(d) => setEvent({ ...event, endDate: d ?? date })} />
       </div>
       <button type="submit">Mark it</button>
     </form>
@@ -46,7 +43,6 @@ function MarkForm({ date }: { date: string }) {
 export function DayCard({ date, onClose }: { date: string; onClose: () => void }) {
   const { run, goDay, open, add, now } = useApp()
   const { page } = usePage()
-  const hours = useLiveQuery(getHours) ?? DEFAULT_HOURS
   const day = useDays(date, date).find((d) => d.date === date)
   const templates = useRows('templates') ?? []
   if (!day) return null
@@ -79,8 +75,8 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
           </ul>
         )}
         {templates.length > 0 && (
-          <div className="field" role="group" aria-label="Apply a day template">
-            <span>Apply a day template</span>
+          <div className="field" role="group" aria-label="Use a day template">
+            <span>Use a day template</span>
             <div className="chips">
               {templates.map((t) => (
                 <button key={t.id} type="button" onClick={() => { onClose(); void run(applyTemplate(t.name, t.items, date)) }}>{t.name}</button>
@@ -88,34 +84,25 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
             </div>
           </div>
         )}
+        {day.blocks.length > 0 && (
+          <AddLine
+            label="Save this day as a template"
+            button="Save"
+            onAdd={(name) =>
+              void run(change(`Saved ${name}`, null, (tx) =>
+                tx.add('templates', {
+                  name,
+                  items: day.blocks.map(({ startMin, lengthMin, label, ink, activityId }) => ({
+                    id: crypto.randomUUID(), startMin, lengthMin, label, ink, activityId,
+                  })),
+                })))}
+          />
+        )}
         <details className="more">
           <summary>Mark a holiday or date</summary>
           <MarkForm date={date} />
         </details>
-        <details className="more">
-          <summary>Templates and hours</summary>
-          <div className="form">
-            {day.blocks.length > 0 && (
-              <AddLine
-                label={`Save ${date === now.date ? 'this day' : dayLabel(date, now.date)} as a template`}
-                button="Save"
-                onAdd={(name) =>
-                  void run(change(`Saved ${name}`, null, (tx) =>
-                    tx.add('templates', {
-                      name,
-                      items: day.blocks.map(({ startMin, lengthMin, label, ink, activityId }) => ({
-                        id: crypto.randomUUID(), startMin, lengthMin, label, ink, activityId,
-                      })),
-                    })))}
-              />
-            )}
-            <div className="pair">
-              <Choice label="Days show from" value={hours.from} options={hourList(DAY_START, hours.to - 60)} onChange={(from) => void run(setHours({ ...hours, from }))} />
-              <Choice label="To" value={hours.to} options={hourList(hours.from + 60, DAY_END)} onChange={(to) => void run(setHours({ ...hours, to }))} />
-            </div>
-            <a href="#patterns" onClick={onClose}>Repeats and templates</a>
-          </div>
-        </details>
+        {date <= now.date && <a className="bar-link" href={`#close/${date}`} onClick={onClose}>Close {date === now.date ? 'the day' : 'this day'}</a>}
       </div>
     </Panel>
   )

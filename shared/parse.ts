@@ -202,3 +202,76 @@ export function dayFor(p: Pick<Parsed, 'date' | 'startMin' | 'repeat'>, today: s
   const from = p.date ?? (p.startMin < minute ? addDays(today, 1) : today)
   return p.repeat?.days ? firstOn(p.repeat.days, from) : from
 }
+
+/**
+ * A typed repeat: "every 2 weeks", "weekdays", "tue thu". No days means the block's own weekday,
+ * null means it does not repeat, and undefined that it was not understood.
+ */
+export function readRepeat(text: string): Repeat | null | undefined {
+  let t = ` ${text.toLowerCase().replace(/[,&+]/g, ' ')} `
+  if (/^\s*(never|no|none|once|does not repeat)?\s*$/.test(t)) return null
+  let found = false
+  const take = (source: string) => {
+    const m = new RegExp(`\\b(?:${source})\\b`).exec(t)
+    if (!m) return null
+    t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`
+    found = true
+    return m
+  }
+  let days: number[] | null = null
+  if (take('every\\s*day|daily')) days = [0, 1, 2, 3, 4, 5, 6]
+  else if (take('weekdays?')) days = [0, 1, 2, 3, 4]
+  let weeks = 1
+  const n = take('(?:(other|second|2nd|[1-4])\\s+)?weeks?')
+  if (n?.[1]) weeks = Number(n[1]) || 2
+  if (take('fortnightly|fortnights?|other')) weeks = 2
+  take('weekly')
+  const named: number[] = []
+  for (let m = take(`(?:${DAY})s?`); m; m = take(`(?:${DAY})s?`)) named.push(dayIndex(m[0]))
+  if (named.length) days = [...new Set(named)].sort()
+  return found && /^(\s|every|on|and)*$/.test(t) ? { weeks, days } : undefined
+}
+
+/** What someone typed into a time box, such as 6pm, 18:30, 1830 or 9. */
+export function readTime(text: string): number | undefined {
+  const t = text.trim().toLowerCase().replace(/^at\s+/, '').replace(/\s+/g, '')
+  if (/^(noon|midday)$/.test(t)) return 720
+  if (t === 'midnight') return 1440
+  const m = /^(\d{1,2})[:.]?([0-5]\d)?([ap])?m?$/.exec(t)
+  if (!m) return undefined
+  return minuteOf(Number(m[1]), Number(m[2] ?? 0), m[3] ? `${m[3]}m` : guess(m[1])) ?? undefined
+}
+
+/** A typed length: 1h 30m, 1:30, 1.5h, 90, or 2, where a small bare number means hours. */
+export function readLength(text: string): number | undefined {
+  const t = text.trim().toLowerCase().replace(/\s+/g, '')
+  const m = /^(?:(\d+(?:[.,]\d+)?)h(?:rs?|ours?)?)?(?:(\d+)(?:m(?:ins?|inutes?)?)?)?$/.exec(t)
+  const clock = /^(\d{1,2}):([0-5]\d)$/.exec(t)
+  let minutes: number
+  if (clock) minutes = Number(clock[1]) * 60 + Number(clock[2])
+  else if (!m || !t) return undefined
+  else if (m[1]) minutes = Number(m[1].replace(',', '.')) * 60 + Number(m[2] ?? 0)
+  else minutes = /m/.test(t) || Number(m[2]) >= 10 ? Number(m[2]) : Number(m[2]) * 60
+  return minutes > 0 && minutes <= DAY_END - DAY_START ? Math.max(SNAP, Math.round(minutes / SNAP) * SNAP) : undefined
+}
+
+/** A typed day: fri, tomorrow, 12 march. `near` lets a day without a year be one just gone. */
+export function readDay(text: string, today: string, near = false): string | undefined {
+  // "Fri 5 Mar", as days are shown, is known by its date alone.
+  const { date, title } = parse(text.trim().replace(new RegExp(`^(?:${DAY}),?\\s+(?=\\d)`, 'i'), ''), { today, tabs: [] })
+  if (!date || title) return undefined
+  const lastYear = `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`
+  return near && !/\d{4}/.test(text) && date > addDays(today, 183) ? lastYear : date
+}
+
+/** A typed reminder: 10, 10m, 1h, 1 day, or 0 for the start. Words such as "none" give -1, for never. */
+export function readRemind(text: string): number | undefined {
+  const t = text.trim().toLowerCase().replace(/\s*(before|early)$/, '').replace(/\s+/g, '')
+  if (/^(none|no|never|off)$/.test(t)) return -1
+  if (/^(at(the)?)?start$|^now$/.test(t)) return 0
+  if (/^(1|a|one)?days?$|^1d$/.test(t)) return 1440
+  const m = /^(?:(\d+(?:\.\d+)?)h(?:rs?|ours?)?)?(?:(\d+)(?:m(?:ins?|inutes?)?)?)?$/.exec(t)
+  if (!m || !t) return undefined
+  const minutes = Math.round(Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0))
+  return minutes <= 1440 ? minutes : undefined
+}

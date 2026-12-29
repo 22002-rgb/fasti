@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { byDue } from '../../shared/activities'
+import { byDue, dueOf } from '../../shared/activities'
 import { resolveDay } from '../../shared/ordo'
 import type { Activity, Block, CalendarEvent, Campaign } from '../../shared/records'
 import { addDays, formatDate } from '../../shared/time'
@@ -25,7 +25,7 @@ export function useDays(from: string, to: string): Day[] {
       db.campaigns.toArray(), db.activities.toArray(),
     ])
     const byDate = Map.groupBy(rows, (b) => b.date)
-    const due = Map.groupBy(activities.filter((a) => a.deletedAt === null && a.doneAt === null), (a) => a.dueDate)
+    const due = Map.groupBy(activities.filter((a) => a.deletedAt === null && a.doneAt === null), dueOf)
     const days: Day[] = []
     for (let date = from; date <= to; date = addDays(date, 1))
       days.push({

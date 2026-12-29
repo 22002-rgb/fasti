@@ -18,5 +18,5 @@ it('keeps blocks and hours saved by the first version', async () => {
   expect((await blocksOn('2026-12-29')).map((b) => [b.label, b.done])).toEqual([['Learning', true]])
   expect(await getHours()).toEqual({ from: 420, to: 1320 })
   expect(await db.blocks.where('dirty').equals(1).count()).toBe(1)
-  expect((await db.tabs.toArray()).map((t) => t.name).sort()).toEqual(['Culture', 'Must do', 'Should do'])
+  expect((await db.tabs.toArray()).map((t) => t.name).sort()).toEqual(['Projects', 'Routines', 'To-do'])
 })

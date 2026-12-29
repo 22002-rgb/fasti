@@ -14,7 +14,7 @@ export interface Block extends Base {
   activityId: string | null
   ink: boolean
   done: boolean
-  /** Minutes before it starts to send a reminder. None unless chosen. */
+  /** Minutes before it starts to send a reminder. Null follows the usual setting, and -1 means never. */
   remind?: number | null
   /** Undone before it counted, so a repeated block shows its usual plan again. */
   void?: boolean
@@ -23,17 +23,26 @@ export interface Block extends Base {
 export interface Link { id: string; label: string; url: string }
 export interface Check { id: string; text: string; done: boolean }
 
+/**
+ * How a task behaves. A 'task' is done once, a 'routine' stays for next time, and a 'project'
+ * takes as many sessions as it needs. Another kind is one more word here and one more line in KINDS.
+ */
+export type Kind = 'task' | 'routine' | 'project'
+
 export interface Activity extends Base {
   title: string
   tabId: string
-  kind: 'routine' | 'task'
+  /** Always that of its list. */
+  kind: Kind
+  /** No longer used: everything starts at 15 minutes and is stretched on the day. */
   defaultLength: number
+  /** Kept but ignored for a routine. */
   dueDate: string | null
   campaignId: string | null
   notes: string
-  links: Link[]
   checklist: Check[]
-  /** The line from your past self. */
+  /** From before notes were one page. `padOf` folds these into the notes. */
+  links: Link[]
   message: string
   leftOff: string
   /** Where it came from, so smart notes can create items later. */
@@ -44,8 +53,8 @@ export interface Activity extends Base {
 export interface Tab extends Base {
   name: string
   order: number
-  /** Items in a must tab feed the Must today list. */
-  must: boolean
+  /** What every task on it is. `alignKinds` fills it in on lists from before types. */
+  kind?: Kind
 }
 
 export interface Vow extends Base {
@@ -96,9 +105,11 @@ export interface Cycle extends Base {
 export interface Milestone { id: string; text: string; done: boolean }
 export interface Campaign extends Base {
   title: string
+  /** Its description. */
   victory: string
   startDate: string
   deadline: string
+  /** From before a goal was one description, which now shows them. */
   milestones: Milestone[]
   /** Weekly target in minutes. */
   weeklyTarget: number
@@ -116,6 +127,14 @@ export interface CalendarEvent extends Base {
 
 export interface Pref extends Base {
   value: unknown
+}
+/** What is written about a day, kept as the pref "day|2027-03-02". */
+export interface DayNote {
+  /** The kind of day wanted, written the evening before. */
+  aim: string
+  /** What was accomplished, written that evening. */
+  won: string
+  closed: boolean
 }
 
 export interface Tables {

@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from 'vitest'
 import { addBlock as add, type BlockFields, changeBlock as changeB, deleteBlock as deleteB } from '../src/data/blocks'
 import { db } from '../src/data/db'
 import { blocksOn, undo, type UndoStep } from '../src/data/store'
-import { nearestFit, overlaps, resize } from '../shared/layout'
+import { type Moved, nearestFit, overlaps, squeezeIn, stretch } from '../shared/layout'
 
 const DATE = '2026-12-29'
 const fields = (startMin: number, lengthMin: number, label = 'Read'): BlockFields => ({
@@ -15,7 +15,8 @@ const addBlock = async (f: BlockFields) => {
   return { ...step, id: step.restore[0].id }
 }
 const get = async (id: string) => (await blocksOn(DATE)).find((b) => b.id === id)!
-const changeBlock = async (id: string, f: Partial<BlockFields>, verb: string) => changeB(await get(id), f, verb)
+const changeBlock = async (id: string, f: Partial<BlockFields>, verb: string, moved?: Moved[]) =>
+  changeB(await get(id), f, verb, moved)
 const deleteBlock = async (id: string) => deleteB(await get(id))
 
 it('refuses overlaps and times outside the day', async () => {
@@ -45,6 +46,21 @@ it('undoes add, change and delete', async () => {
   expect(await blocksOn(DATE)).toHaveLength(0)
 })
 
+it('changes neighbours that give way in the same step, and undoes them together', async () => {
+  const a = await addBlock(fields(600, 60, 'Read'))
+  const b = await addBlock(fields(660, 60, 'Write'))
+  const day = async () => (await blocksOn(DATE)).map((x) => [x.label, x.startMin, x.lengthMin])
+  const { slot, moved } = stretch([await get(b.id)], await get(a.id), 'end', 690)
+  const step = await changeBlock(a.id, slot, 'Changed', moved)
+  expect(await day()).toEqual([['Read', 600, 90], ['Write', 690, 30]])
+  await undo(step!)
+  expect(await day()).toEqual([['Read', 600, 60], ['Write', 660, 60]])
+  const squeezed = squeezeIn([await get(b.id)], { startMin: 630, lengthMin: 60 })!
+  await changeBlock(a.id, { startMin: 630 }, 'Moved', squeezed)
+  expect(await day()).toEqual([['Read', 630, 60], ['Write', 690, 30]])
+  await expect(changeBlock(a.id, { startMin: 660 }, 'Moved')).rejects.toThrow('already there')
+})
+
 it('reports nothing to undo when nothing changed', async () => {
   const { id } = await addBlock(fields(600, 60))
   expect(await changeBlock(id, { startMin: 600 }, 'Moved')).toBeNull()
@@ -70,7 +86,8 @@ it('never overlaps across random edits, and undoes back to empty', async () => {
       expect(start).not.toBeNull()
       step = await changeBlock(pick.id, { startMin: start! }, 'Moved')
     } else if (op < 7) {
-      step = await changeBlock(pick.id, resize(others, pick, op === 5 ? 'start' : 'end', at), 'Resized')
+      const { slot, moved } = stretch(others, pick, op === 5 ? 'start' : 'end', at)
+      step = await changeBlock(pick.id, slot, 'Changed', moved)
     } else step = await deleteBlock(pick.id)
     if (step) steps.push(step)
     const now = await blocksOn(DATE)

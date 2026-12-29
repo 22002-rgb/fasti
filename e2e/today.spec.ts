@@ -8,8 +8,12 @@ test.beforeEach(async ({ page }) => {
 
 const block = (page: Page, label: string) =>
   page.locator('.block').filter({ has: page.locator('.label', { hasText: label }) })
+const type = async (box: Locator, text: string) => {
+  await box.fill(text)
+  await box.press('Enter')
+}
 const body = (page: Page, label: string) => block(page, label).locator('.body')
-const pxPer15 = (page: Page) => (page.viewportSize()!.width >= 900 ? 16 : 20)
+const pxPer15 = (page: Page) => (page.viewportSize()!.width >= 900 ? 22 : 24)
 
 /** Types into quick add, as someone would. */
 async function add(page: Page, label: string, start: string, length: string) {
@@ -57,11 +61,12 @@ test('tapping open time adds a block there', async ({ page }) => {
   // 12pm is 150 minutes below 9:30am.
   await open.click({ position: { x: 80, y: 10 * pxPer15(page) + 5 } })
   const form = page.getByRole('region', { name: 'Add' })
-  await expect(form.getByLabel('Time').locator('option:checked')).toHaveText('12pm')
+  await expect(form.getByLabel('Time')).toHaveValue('12pm')
+  await expect(form.getByLabel('Length')).toHaveValue('15m')
   await expect(page.locator('.landing')).toBeVisible()
   await form.getByLabel('What to add').fill('Read')
   await page.keyboard.press('Enter')
-  await expect(body(page, 'Read')).toHaveAccessibleName('Read, 12pm to 1pm. Edit')
+  await expect(body(page, 'Read')).toHaveAccessibleName('Read, 12pm to 12:15pm. Edit')
 })
 
 test('drags, finds the nearest gap, and undoes', async ({ page }) => {
@@ -80,8 +85,8 @@ test('drags, finds the nearest gap, and undoes', async ({ page }) => {
   await expect(body(page, 'Piano')).toHaveAccessibleName(/10am to 10:30am/)
 })
 
-test('resizes by the edge and stops at a neighbour', async ({ page }) => {
-  await add(page, 'Work', '12pm', '2h')
+test('an edge pulled into a neighbour takes time from it, and gives it back', async ({ page }) => {
+  await add(page, 'Work', '12pm', '1h')
   await add(page, 'Piano', '10am', '1h')
   if (test.info().project.name === 'phone') {
     await body(page, 'Piano').tap()
@@ -93,10 +98,57 @@ test('resizes by the edge and stops at a neighbour', async ({ page }) => {
   }
   await dragBy(page, block(page, 'Piano').locator('.handle.end'), 2 * pxPer15(page), 0)
   await expect(body(page, 'Piano')).toHaveAccessibleName(/10am to 11:30am/)
-  await dragBy(page, block(page, 'Piano').locator('.handle.end'), 9 * pxPer15(page), 0)
-  await expect(body(page, 'Piano')).toHaveAccessibleName(/10am to 12pm/)
+  await dragBy(page, block(page, 'Piano').locator('.handle.end'), 4 * pxPer15(page), 0)
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/10am to 12:30pm/)
+  await expect(body(page, 'Work')).toHaveAccessibleName(/12:30pm to 1pm/)
+  // One change, so one undo.
+  await page.getByRole('button', { name: 'Undo last change' }).click()
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/10am to 11:30am/)
+  await expect(body(page, 'Work')).toHaveAccessibleName(/12pm to 1pm/)
+  // Shortening leaves open time behind.
+  if (test.info().project.name === 'phone') await body(page, 'Piano').tap()
   await dragBy(page, block(page, 'Piano').locator('.handle.start'), 2 * pxPer15(page), 0)
-  await expect(body(page, 'Piano')).toHaveAccessibleName(/10:30am to 12pm/)
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/10:30am to 11:30am/)
+})
+
+test('going back within one drag puts the neighbour back too', async ({ page }) => {
+  test.skip(test.info().project.name !== 'computer')
+  await add(page, 'Piano', '11am', '1h')
+  await add(page, 'Work', '12pm', '1h')
+  await body(page, 'Work').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const edge = (await block(page, 'Piano').locator('.handle.end').boundingBox())!
+  const [x, y] = [edge.x + 60, edge.y + 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 2 * 22, { steps: 6 })
+  await expect(block(page, 'Work')).toContainText('12:30pm · 30m')
+  await page.mouse.move(x, y, { steps: 6 })
+  await expect(block(page, 'Work')).toContainText('12pm · 1h')
+  await page.mouse.move(x, y - 2 * 22, { steps: 6 })
+  await page.mouse.up()
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/11am to 11:30am/)
+  await expect(body(page, 'Work')).toHaveAccessibleName(/12pm to 1pm/)
+})
+
+test('times are typed, and a neighbour gives way', async ({ page }) => {
+  await add(page, 'Piano', '11am', '1h')
+  await add(page, 'Work', '12pm', '1h')
+  await body(page, 'Piano').click()
+  const panel = page.locator('.panel')
+  await type(panel.getByLabel('Length'), '1h30')
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/11am to 12:30pm/)
+  await expect(body(page, 'Work')).toHaveAccessibleName(/12:30pm to 1pm/)
+  await type(panel.getByLabel('Starts'), '9.30')
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/9:30am to 11am/)
+  await expect(panel.getByLabel('Starts')).toHaveValue('9:30am')
+  // Nonsense is marked, and changes nothing.
+  await type(panel.getByLabel('Starts'), 'soon')
+  await expect(panel.getByLabel('Starts')).toHaveAttribute('aria-invalid', 'true')
+  await panel.getByLabel('Length').focus()
+  await expect(panel.getByLabel('Starts')).toHaveValue('9:30am')
+  // The arrow keys step by a quarter of an hour.
+  await panel.getByLabel('Length').press('ArrowUp')
+  await expect(body(page, 'Piano')).toHaveAccessibleName(/9:30am to 11:15am/)
 })
 
 test('marks done, edits, deletes, and undoes each', async ({ page }) => {
@@ -110,13 +162,14 @@ test('marks done, edits, deletes, and undoes each', async ({ page }) => {
 
   await body(page, 'Read').click()
   const panel = page.locator('.panel')
-  await panel.getByLabel('Title').fill('Read Livy')
-  await panel.getByRole('button', { name: 'Close' }).click()
-  await expect(block(page, 'Read Livy')).toBeVisible()
-  await undo.click()
-  await expect(page.locator('.label')).toHaveText('Read')
-
-  await body(page, 'Read').click()
+  if (test.info().project.name === 'computer') {
+    await panel.getByLabel('Title').fill('Read Livy')
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await expect(block(page, 'Read Livy')).toBeVisible()
+    await undo.click()
+    await expect(page.locator('.label')).toHaveText('Read')
+    await body(page, 'Read').click()
+  }
   await panel.getByRole('button', { name: 'Delete' }).click()
   await expect(page.locator('.block')).toHaveCount(0)
   await undo.click()
@@ -149,8 +202,8 @@ test('holding then dragging does not scroll the page', async ({ page }) => {
   await add(page, 'Read', '1pm', '1h')
   await body(page, 'Read').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const before = await page.evaluate(() => scrollY)
-  await dragBy(page, body(page, 'Read'), -80, 500)
-  // Centring can round by a pixel; a leaked scroll would be about 80.
+  await dragBy(page, body(page, 'Read'), -96, 500)
+  // Centring can round by a pixel; a leaked scroll would be about 96.
   expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThan(5)
   await expect(body(page, 'Read')).toHaveAccessibleName(/12pm to 1pm/)
 })
@@ -166,12 +219,10 @@ test('days are separate, and undo returns to the day it changed', async ({ page 
 })
 
 test('hours can be changed and stretch for late blocks', async ({ page }) => {
-  await page.getByRole('button', { name: 'Day options' }).click()
-  const panel = page.locator('.panel')
-  await panel.getByText('Templates and hours').click()
-  await panel.getByRole('combobox', { name: 'To', exact: true }).selectOption('9pm')
+  await page.goto('/#settings')
+  await type(page.getByLabel('To', { exact: true }), '9pm')
+  await page.goto('/#today')
   await expect(page.locator('.hour').last()).toHaveText('9pm')
-  await panel.getByRole('button', { name: 'Close' }).click()
   await add(page, 'Film', '11pm', '2h')
   await expect(page.locator('.hour').last()).toHaveText('1am')
 })
@@ -192,14 +243,14 @@ test('dragging across open time draws a block', async ({ page }) => {
   const box = (await page.locator('.timeline').boundingBox())!
   const now = (await page.locator('.now').boundingBox())!
   // The now line is at 9:20am, so 100 minutes below it is 11am.
-  const y = now.y + 100 * (16 / 15) + 2
+  const y = now.y + 100 * (22 / 15) + 2
   await page.mouse.move(box.x + 300, y)
   await page.mouse.down()
-  await page.mouse.move(box.x + 300, y + 88, { steps: 6 })
+  await page.mouse.move(box.x + 300, y + 5.5 * 22, { steps: 6 })
   await page.mouse.up()
   const form = page.getByRole('region', { name: 'Add' })
-  await expect(form.getByLabel('Time').locator('option:checked')).toHaveText('11am')
-  await expect(form.getByLabel('Length').locator('option:checked')).toHaveText('1h 30m')
+  await expect(form.getByLabel('Time')).toHaveValue('11am')
+  await expect(form.getByLabel('Length')).toHaveValue('1h 30m')
   await page.keyboard.type('Draw')
   await page.keyboard.press('Enter')
   await expect(body(page, 'Draw')).toHaveAccessibleName(/11am to 12:30pm/)

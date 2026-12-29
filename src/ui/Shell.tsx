@@ -1,44 +1,36 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
-import { type Page, useApp, useRows, useTabs } from './app'
+import { type Page, useApp, usePage } from './app'
 import { Icon, type IconName } from './Icon'
 
 const NAV: [Page, string, IconName][] = [
-  ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'],
-  ['tasks', 'Tasks', 'tasks'], ['goals', 'Goals', 'goals'],
+  ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['goals', 'Goals', 'goals'],
+  ['patterns', 'Repeats', 'repeat'], ['review', 'Review', 'review'],
 ]
 const mac = /Mac/.test(navigator.platform)
 
-/** A sidebar on a computer and a bar within thumb's reach on a phone. */
-export function Shell({ page, view }: { page: Page; view: string }) {
-  const { add, search, date } = useApp()
-  const tabs = useTabs() ?? []
-  const live = (useRows('activities') ?? []).filter((a) => a.doneAt === null)
+/** A sidebar on a computer, or a bar along the bottom of a narrow window. A phone has only Add. */
+export function Shell({ page }: { page: Page }) {
+  const { add, search, date, phone } = useApp()
+  const addHere = () => add(page === 'today' ? { date } : {})
+  if (phone)
+    return page === 'today'
+      ? <button type="button" className="float-add" aria-label="Add" onClick={addHere}><Icon name="add" /></button>
+      : null
   const link = ([id, name, icon]: (typeof NAV)[number]) => (
-    <a key={id} href={`#${id}`} aria-current={page === id && !(id === 'tasks' && view) ? 'page' : undefined}>
-      <Icon name={icon} /><span>{name}</span>
-    </a>
+    <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}><Icon name={icon} /><span>{name}</span></a>
   )
   return (
     <nav className="shell" aria-label="Screens">
       <a className="brand" href="#today">Fasti</a>
-      <button type="button" className="add" aria-label="Add" title="Add (N)" onClick={() => add(page === 'today' ? { date } : {})}>
+      <button type="button" className="add" aria-label="Add" title="Add (N)" onClick={addHere}>
         <Icon name="add" /><span>Add</span><kbd>N</kbd>
       </button>
       <button type="button" className="wide-only" title={`Search (${mac ? '⌘' : 'Ctrl '}K)`} onClick={search}>
         <Icon name="search" /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      <div className="places">{NAV.map(link)}</div>
-      <div className="lists wide-only" role="group" aria-label="Lists">
-        {tabs.map((t) => {
-          const count = live.filter((a) => a.tabId === t.id).length
-          return (
-            <a key={t.id} href={`#tasks/${encodeURIComponent(t.id)}`} aria-current={page === 'tasks' && view === t.id ? 'page' : undefined}>
-              <span>{t.name}</span>{count > 0 && <small>{count}</small>}
-            </a>
-          )
-        })}
-      </div>
-      <a className="last wide-only" href="#settings" aria-current={page === 'settings' ? 'page' : undefined}>
+      <div className="places">{NAV.slice(0, 4).map(link)}</div>
+      <div className="places">{NAV.slice(4).map(link)}</div>
+      <a className="last" href="#settings" aria-current={page === 'settings' ? 'page' : undefined}>
         <Icon name="settings" /><span>Settings</span>
       </a>
     </nav>
@@ -47,7 +39,8 @@ export function Shell({ page, view }: { page: Page; view: string }) {
 
 /** The top of every screen: its title, its own controls, then what works everywhere. */
 export function Bar(p: { title: ReactNode; children?: ReactNode; below?: ReactNode }) {
-  const { undoLast, canUndo, search } = useApp()
+  const { undoLast, canUndo, phone } = useApp()
+  const { page } = usePage()
   const bar = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     // What sticks or scrolls below the bar needs to know how tall it is.
@@ -62,8 +55,9 @@ export function Bar(p: { title: ReactNode; children?: ReactNode; below?: ReactNo
       <h1>{p.title}</h1>
       <div className="everywhere">
         <button type="button" className="icon-button" aria-label="Undo last change" title="Undo" disabled={!canUndo} onClick={() => void undoLast()}><Icon name="undo" /></button>
-        <button type="button" className="icon-button phone-only" aria-label="Search" onClick={search}><Icon name="search" /></button>
-        <a className="icon-button phone-only" href="#settings" aria-label="Settings"><Icon name="settings" /></a>
+        {phone && (page === 'today'
+          ? <a className="icon-button" href="#settings" aria-label="Settings"><Icon name="settings" /></a>
+          : <a className="icon-button" href="#today" aria-label="Back to the day"><Icon name="close" /></a>)}
       </div>
       {p.children}
       {p.below}

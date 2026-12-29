@@ -1,12 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import { dayFor, parse, type Part } from '../shared/parse'
+import { dayFor, parse, type Part, readDay, readLength, readRemind, readRepeat, readTime } from '../shared/parse'
 import type { Tab } from '../shared/records'
+import { remindLabel } from '../shared/schedule'
+import { dayLabel, formatLength, formatTime } from '../shared/time'
+import { repeatLabel } from '../src/ui/repeats'
 
-const tab = (id: string, name: string): Tab => ({ id, name, order: 0, must: id === 'must', updatedAt: 0, deletedAt: null })
+const tab = (id: string, name: string): Tab => ({ id, name, order: 0, kind: 'task', updatedAt: 0, deletedAt: null })
 const tabs = [tab('must', 'Must do'), tab('should', 'Should do'), tab('culture', 'Culture')]
 // A Tuesday.
 const read = (text: string, ...ignore: Part[]) => parse(text, { today: '2026-12-29', tabs, ignore: new Set(ignore) })
 const h = (hour: number, minute = 0) => hour * 60 + minute
+
+describe('typed boxes', () => {
+  const all = <T,>(f: (t: string) => T, texts: string[]) => texts.map(f)
+  it('read times', () => {
+    expect(all(readTime, ['6pm', '18:30', '1830', '6.15 am', '9', '6', 'noon', 'midnight', '12:30', '1am', ' At 7pm ']))
+      .toEqual([h(18), h(18, 30), h(18, 30), h(6, 15), h(9), h(18), h(12), h(24), h(12, 30), h(25), h(19)])
+    expect(all(readTime, ['', 'soon', '25:00', '6:75', '13pm'])).toEqual(Array(5).fill(undefined))
+  })
+  it('read lengths, to the nearest quarter', () => {
+    expect(all(readLength, ['45m', '1h 30m', '1h30', '1:30', '1.5h', '90', '2', '20m', '1 hour', '5m'])).toEqual([45, 90, 90, 90, 90, 90, 120, 15, 60, 15])
+    expect(all(readLength, ['', '0', 'long', '30h'])).toEqual(Array(4).fill(undefined))
+  })
+  it('read days', () => {
+    const day = (t: string) => readDay(t, '2026-12-29')
+    expect(all(day, ['fri', 'tomorrow', '12 march', 'Fri 5 Mar', '3/2', '1 jan 2028'])).toEqual(
+      ['2027-01-01', '2026-12-30', '2027-03-12', '2027-03-05', '2027-02-03', '2028-01-01'])
+    expect(all(day, ['', 'essay fri', 'someday'])).toEqual(Array(3).fill(undefined))
+    expect(readDay('14 dec', '2026-12-29', true)).toBe('2026-12-14')
+  })
+  it('read repeats', () => {
+    expect(all(readRepeat, ['every 2 weeks', 'tue thu', 'weekdays', 'every other friday', 'daily', 'weekly', 'never', ''])).toEqual([
+      { weeks: 2, days: null }, { weeks: 1, days: [1, 3] }, { weeks: 1, days: [0, 1, 2, 3, 4] }, { weeks: 2, days: [4] },
+      { weeks: 1, days: [0, 1, 2, 3, 4, 5, 6] }, { weeks: 1, days: null }, null, null])
+    expect(all(readRepeat, ['sometimes', 'every month', 'every 9 weeks'])).toEqual(Array(3).fill(undefined))
+  })
+  it('read back what they show', () => {
+    for (const r of [{ weeks: 1, days: null }, { weeks: 2, days: [1, 3] }, { weeks: 1, days: [0, 1, 2, 3, 4] }, { weeks: 3, days: [6] }])
+      expect(readRepeat(repeatLabel(r))).toEqual(r)
+    for (const m of [0, 10, 90, 1440, -1]) expect(readRemind(remindLabel(m))).toBe(m)
+    for (const d of ['2026-12-28', '2026-12-29', '2026-12-30', '2027-03-05', '2028-02-29']) expect(readDay(dayLabel(d, '2026-12-29'), '2026-12-29', true)).toBe(d)
+    for (let m = 300; m < 1740; m += 15) expect(readTime(formatTime(m))).toBe(m)
+    for (let m = 15; m < 1440; m += 15) expect(readLength(formatLength(m))).toBe(m)
+  })
+  it('read reminders', () => {
+    expect(all(readRemind, ['10', '10m before', '1h', '1 day', '0', 'none', 'start'])).toEqual([10, 10, 60, 1440, 0, -1, 0])
+    expect(all(readRemind, ['', 'later', '3 days'])).toEqual(Array(3).fill(undefined))
+  })
+})
 
 describe('quick add', () => {
   it.each([

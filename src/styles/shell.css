@@ -1,4 +1,4 @@
-/* Sidebar on a computer, bar at the bottom on a phone */
+/* Sidebar on a computer, bar along the bottom of a narrow window, a single button on a phone */
 .shell {
   position: fixed;
   z-index: 25;
@@ -40,6 +40,9 @@
   display: flex;
   align-items: center;
   order: 1;
+}
+.bar nav:has(> .primary) {
+  gap: 0.5rem;
 }
 .bar nav > button:not(.icon-button) {
   min-height: 36px;
@@ -101,6 +104,19 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
+.now-next a {
+  margin-left: auto;
+}
+.close-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.close-link .icon {
+  width: 16px;
 }
 .switch {
   display: flex;
@@ -183,9 +199,6 @@
 }
 
 @media (min-width: 900px) {
-  .phone-only {
-    display: none !important;
-  }
   .shell {
     inset: 0 auto 0 0;
     display: flex;
@@ -228,21 +241,7 @@
   .places {
     display: grid;
     gap: 2px;
-    margin: 0.9rem 0;
-  }
-  .lists {
-    display: grid;
-    gap: 2px;
-    padding-top: 0.8rem;
-    border-top: 1px solid var(--stone);
-  }
-  .lists span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .lists small {
-    margin-left: auto;
+    margin-top: 0.9rem;
   }
   .shell .last {
     margin-top: auto;
@@ -273,62 +272,59 @@
   }
   .shell {
     inset: auto 0 0;
-    display: grid;
+    display: flex;
+    align-items: center;
     height: var(--foot);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 0.5rem env(safe-area-inset-bottom);
+    overflow-x: auto;
     background: var(--paper);
     border-top: 1px solid var(--stone);
   }
-  .shell > * {
-    grid-area: 1 / 1;
-  }
-  .shell .brand,
-  .shell kbd,
-  .shell .add span {
+  .shell :is(.brand, kbd, .add span) {
     display: none;
   }
   .places {
-    display: grid;
-    grid-template-columns: 1fr 1fr 64px 1fr 1fr;
+    display: contents;
   }
-  .places a {
+  .shell a {
+    flex: 1 0 60px;
     flex-direction: column;
     justify-content: center;
     gap: 2px;
     color: var(--quiet);
     font-size: 0.6875rem;
-    -webkit-tap-highlight-color: transparent;
   }
-  .places a:nth-child(n + 3) {
-    grid-column: 4;
-  }
-  .places a:nth-child(4) {
-    grid-column: 5;
-  }
-  .places a,
-  .places a:nth-child(n) {
-    grid-row: 1;
-  }
-  .places [aria-current] {
+  .shell [aria-current] {
     color: var(--ink);
   }
-  .places .icon {
-    width: 22px;
-    height: 22px;
-  }
   .shell .add {
-    z-index: 1;
-    place-self: center;
+    flex: none;
     justify-content: center;
-    width: 46px;
-    height: 46px;
+    width: 42px;
+    height: 42px;
     background: var(--oxblood);
     border-radius: 50%;
   }
   .shell .add .icon {
-    width: 24px;
-    height: 24px;
     color: #fff;
+  }
+  .float-add {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    z-index: 25;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    color: #fff;
+    background: var(--oxblood);
+    border-radius: 50%;
+    box-shadow: 0 4px 16px rgb(31 29 27 / 0.28);
+  }
+  .float-add .icon {
+    width: 26px;
+    height: 26px;
   }
   .bar {
     padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.4rem;
@@ -348,13 +344,19 @@
     margin-left: -0.5rem;
   }
   /* A single link sits beside the title instead of taking a row. */
-  .bar:has(.bar-link) h1 {
+  .bar:has(nav > .bar-link:only-child) h1 {
     order: -2;
   }
-  .bar nav:has(.bar-link) {
+  .bar nav:has(> .bar-link:only-child) {
     order: -1;
     width: auto;
     margin: 0;
+  }
+  .bar nav > .primary {
+    margin-left: auto;
+  }
+  .bar nav:has(> .primary) {
+    margin-left: 0;
   }
   .bar nav > :is(button, .icon-button) {
     min-height: 40px;
@@ -379,11 +381,11 @@
   .notice p {
     margin-right: auto;
   }
-  .screen:has(main.day) ~ .notice {
-    bottom: calc(var(--foot) + 3.6rem);
+  body:not(:has(.panel)) .screen[data-phone] ~ .notice {
+    bottom: calc(5.2rem + env(safe-area-inset-bottom));
   }
   /* Never over a sheet someone is using. */
-  body:has(.panel, .tray-sheet[data-up]) .notice {
+  body:has(.panel) .notice {
     top: calc(0.5rem + env(safe-area-inset-top));
     bottom: auto;
   }

@@ -2,7 +2,7 @@
 
 Today at a glance, and the year behind it. See [BRIEF.md](BRIEF.md) for the design.
 
-Screens: Today, Calendar, Tasks and Goals, with a weekly Review, Repeats and Settings behind them. Anything can be added from anywhere with one line, such as `gym 6pm 1h` or `essay fri`. The brief's Latin names were replaced by plain ones; the code keeps `vows` and `campaigns` for habits and goals, because saved data uses those names.
+Screens on the computer: Today, Calendar, Tasks and Goals, with Repeats, the weekly Review and Settings behind them, and Close the day in the evening. The phone has only the day, closing it, and Settings. Every task is a to-do (done once), a routine (stays for next time) or a project (takes several sessions); each list has one of these types. Tasks are edited only in Tasks, goals only in `#goals/edit`. Anything can be added with one line, such as `gym 6pm 1h` or `essay fri`. The brief's Latin names were replaced by plain ones; the code keeps `vows` and `campaigns` for habits and goals, because saved data uses those names.
 
 ```bash
 npm install

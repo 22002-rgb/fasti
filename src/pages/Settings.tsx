@@ -2,12 +2,15 @@ import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { TABLES } from '../../shared/records'
+import { formatTime } from '../../shared/time'
 import { api, ApiError } from '../data/api'
 import { db } from '../data/db'
+import { DEFAULT_HOURS, getHours, getUsualReminder, setHours, setUsualReminder } from '../data/prefs'
 import { allowPush, type PushState, pushState, stopPush, testPush } from '../data/push'
 import { isSignedIn, onSyncState, signedIn, signOut, sync, syncState, unsentCount } from '../data/sync'
 import { useApp } from '../ui/app'
 import { Bar } from '../ui/Shell'
+import { RemindBox, TimeBox } from '../ui/typed'
 
 /** Browsers name these errors. The passkey library keeps the browser's own name. */
 const PASSKEY_ERRORS: Record<string, string> = {
@@ -52,7 +55,8 @@ function Codes({ codes, onSaved }: { codes: string[]; onSaved: () => void }) {
 }
 
 function Notifications() {
-  const { say } = useApp()
+  const { say, run } = useApp()
+  const usual = useLiveQuery(getUsualReminder) ?? null
   const [state, setState] = useState<PushState | null>(null)
   const check = async () => setState(await pushState())
   useEffect(() => void check(), [])
@@ -67,7 +71,7 @@ function Notifications() {
   return (
     <section className="box" aria-label="Notifications">
       <h2>Notifications</h2>
-      <p>For habit check-ins, and any block you give a reminder. Must items never notify.</p>
+      <p>For habit check-ins, and for blocks with a reminder.</p>
       {state === 'none' && <p>This browser cannot receive them. On a phone, install Fasti to the home screen first.</p>}
       {state === 'blocked' && <p>They are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
       {state === 'off' && <button type="button" className="primary" onClick={() => void attempt(allowPush)}>Allow on this device</button>}
@@ -75,8 +79,36 @@ function Notifications() {
         <>
           <button type="button" onClick={() => void attempt(testPush)}>Send a test</button>{' '}
           <button type="button" onClick={() => void attempt(stopPush)}>Stop on this device</button>
+          {/Android/.test(navigator.userAgent) && (
+            <details className="more">
+              <summary>No sound or buzz?</summary>
+              <ol>
+                <li>Press Send a test, then press and hold the notification.</li>
+                <li>Choose Default or Alerting, not Silent.</li>
+                <li>Open its settings to pick a sound, and turn on vibration and Pop on screen.</li>
+              </ol>
+              <p>Android keeps these for each app, so Fasti cannot set them for you.</p>
+            </details>
+          )}
         </>
       )}
+      <RemindBox label="Remind me before every block" value={usual} hint="such as 10m. Any block can have its own." onChange={(v) => void run(setUsualReminder(v !== null && v < 0 ? null : v))} />
+    </section>
+  )
+}
+
+function Hours() {
+  const { run } = useApp()
+  const hours = useLiveQuery(getHours) ?? DEFAULT_HOURS
+  // The timeline is ruled in whole hours.
+  const whole = (m: number) => Math.round(m / 60) * 60
+  return (
+    <section className="box" aria-label="Hours shown">
+      <h2>Hours shown</h2>
+      <div className="pair">
+        <TimeBox label="From" value={hours.from} hint={`before ${formatTime(hours.to)}`} onChange={(m) => whole(m) < hours.to && void run(setHours({ ...hours, from: whole(m) }))} />
+        <TimeBox label="To" value={hours.to} hint={`after ${formatTime(hours.from)}`} onChange={(m) => whole(m) > hours.from && void run(setHours({ ...hours, to: whole(m) }))} />
+      </div>
     </section>
   )
 }
@@ -126,7 +158,7 @@ export function Settings() {
   return (
     <>
       <Bar title="Settings" />
-      <main className="page" data-keep={busy || codes || link || typed ? '' : undefined}>
+      <main className="page settings" data-keep={busy || codes || link || typed ? '' : undefined}>
         {codes && <Codes codes={codes} onSaved={() => setCodes(null)} />}
         <section className="box" aria-label="Sync">
           <h2>Sync</h2>
@@ -173,7 +205,8 @@ export function Settings() {
             </>
           )}
         </section>
-        {inside ? <Notifications /> : <section className="box"><h2>Notifications</h2><p>Sign in first, so the server knows when to send them.</p></section>}
+        {inside ? <Notifications /> : <section className="box" aria-label="Notifications"><h2>Notifications</h2><p>Sign in first, so the server knows when to send them.</p></section>}
+        <Hours />
         <section className="box" aria-label="Your data">
           <h2>Your data</h2>
           <p>A copy of everything on this device, as a file.</p>

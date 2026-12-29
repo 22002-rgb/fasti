@@ -2,7 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { parse } from '../../shared/parse'
 import { resolveDay } from '../../shared/ordo'
+import { padOf } from '../../shared/activities'
 import { addDays, dayLabel, formatTime } from '../../shared/time'
+import { useEditTask } from '../cards/ActivityCard'
 import { db } from '../data/db'
 import { loadPlan } from '../data/store'
 import { useApp, useRows, useTabs, useWhenReady } from './app'
@@ -14,6 +16,7 @@ interface Hit { key: string; icon: IconName; label: string; more?: string; run: 
 /** Everything in one box: go somewhere, find something, or do something. */
 export function Search({ onClose }: { onClose: () => void }) {
   const { now, goDay, open, add, undoLast, canUndo } = useApp()
+  const { edit } = useEditTask()
   const [text, setText] = useState('')
   const [at, setAt] = useState(0)
   const tabs = useTabs() ?? []
@@ -43,7 +46,8 @@ export function Search({ onClose }: { onClose: () => void }) {
     const go = (hash: string) => () => (location.hash = hash)
     const places: Hit[] = [
       ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['goals', 'Goals', 'goals'],
-      ['review', 'Weekly review', 'check'], ['patterns', 'Repeats and day templates', 'repeat'], ['settings', 'Settings', 'settings'],
+      ['review', 'Weekly review', 'review'], ['patterns', 'Repeats', 'repeat'], ['patterns/days', 'Day templates', 'repeat'],
+      ['close', 'Close the day', 'moon'], ['settings', 'Settings', 'settings'],
     ].map(([hash, label, icon]) => ({ key: hash, label, icon: icon as IconName, run: go(hash) }))
     if (!q) return [...places, ...(canUndo ? [{ key: 'undo', icon: 'undo' as const, label: 'Undo last change', run: () => void undoLast() }] : [])]
     const has = (...s: string[]) => s.some((x) => x.toLowerCase().includes(q))
@@ -52,13 +56,13 @@ export function Search({ onClose }: { onClose: () => void }) {
     if (p.date && !p.title) out.push({ key: 'day', icon: 'today', label: `Go to ${dayLabel(p.date, now.date)}`, run: () => goDay(p.date!) })
     out.push(...places.filter((x) => has(x.label)))
     out.push(...activities
-      .filter((a) => has(a.title, a.notes, a.leftOff, a.message, ...a.checklist.map((c) => c.text), ...a.links.map((l) => l.label)))
+      .filter((a) => has(a.title, padOf(a), ...a.checklist.map((c) => c.text)))
       .sort((a, b) => Number(a.doneAt !== null) - Number(b.doneAt !== null) || Number(!has(a.title)) - Number(!has(b.title)))
       .slice(0, 8)
       .map((a) => ({
         key: a.id, icon: a.doneAt === null ? 'tasks' as const : 'check' as const, label: a.title,
         more: a.doneAt === null ? tabs.find((t) => t.id === a.tabId)?.name : 'Done',
-        run: () => open({ kind: 'activity', id: a.id }),
+        run: () => edit(a),
       })))
     out.push(...[...new Map(blocks.filter((b) => has(b.label)).map((b) => [b.label, b] as const).reverse()).values()].reverse().slice(0, 6).map((b) => ({
       key: `${b.id} ${b.date}`, icon: 'today' as const, label: b.label, more: `${dayLabel(b.date, now.date)}, ${formatTime(b.startMin)}`,

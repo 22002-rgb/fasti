@@ -1,24 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
-import { byDue } from '../../shared/activities'
+import { goalText } from '../../shared/activities'
 import { isThinning, progress, record, weeklyMinutes } from '../../shared/campaigns'
-import type { Activity, Block, CalendarEvent, Campaign } from '../../shared/records'
-import { endOf } from '../../shared/layout'
-import { addDays, dayLabel, daysBetween, formatLength, formatTime, mondayOf, shortDate } from '../../shared/time'
+import type { Block, CalendarEvent, Campaign } from '../../shared/records'
+import { addDays, daysBetween, formatLength, mondayOf, shortDate } from '../../shared/time'
 import { useDays } from '../calendar/useDays'
-import { usePlace } from '../cards/Cards'
+import { Linked } from '../cards/Pad'
 import { db } from '../data/db'
 import { change } from '../data/store'
-import { newActivity } from '../cards/ActivityCard'
-import { Due, Lead } from '../today/Todo'
-import { useApp, useRows, useTabs } from '../ui/app'
-import { AddLine, Choice, DeleteButton, Panel, SavedText } from '../ui/fields'
-import { Icon } from '../ui/Icon'
+import { useApp, useRows } from '../ui/app'
+import { DeleteButton } from '../ui/fields'
 import { Bar } from '../ui/Shell'
+import { DayBox, TargetBox } from '../ui/typed'
 
 const MOST = 5
-export const hours = (m: number) => (m ? formatLength(m) : '0h')
-const TARGETS = Array.from({ length: 41 }, (_, i) => ({ value: i * 30, label: i ? hours(i * 30) : 'No target' }))
+const hours = (m: number) => (m ? formatLength(m) : '0h')
 
 /** One goal's year: width is effort lately, dashes are what is left, the diamond is the deadline. */
 function Band(p: { campaign: Campaign; weeks: Map<string, number>; events: CalendarEvent[]; thinning: boolean }) {
@@ -78,195 +74,78 @@ export function Meter(p: { done: number; planned: number; target: number }) {
 export const weekLine = (w: { done: number; planned: number }, target: number, when = '') =>
   `${hours(w.done)}${target ? ` of ${hours(target)}` : ''}${when}${w.planned ? `, ${hours(w.planned)} planned` : ''}`
 
-const MOST_STEPS = 3
-
-/** A goal as it stands this week, and what to do about it next. */
-function GoalNow(p: { campaign: Campaign; activities: Activity[]; ahead: Block[]; week: { done: number; planned: number }; thinning: boolean; onOpen: () => void }) {
-  const { now, open } = useApp()
+/** A goal as it stands. Pressing it shows what it is, and nothing here can change it. */
+function GoalNow(p: { campaign: Campaign; week: { done: number; planned: number }; thinning: boolean; open: boolean; onToggle: () => void }) {
+  const { now } = useApp()
   const c = p.campaign
-  const place = usePlace(Array.from({ length: 7 }, (_, i) => addDays(now.date, i)))
-  const next = (a: Activity) => p.ahead.find((b) => b.activityId === a.id)
-  const steps = p.activities.filter((a) => a.campaignId === c.id && a.doneAt === null)
-    .sort((a, b) => Number(a.kind === 'routine') - Number(b.kind === 'routine') || byDue(a, b))
-  const milestone = c.milestones.find((m) => !m.done)
   const left = daysBetween(now.date, c.deadline)
+  const text = goalText(c)
   return (
     <article className="goal" aria-label={c.title}>
-      <button type="button" className="goal-head" onClick={p.onOpen}>
+      <button type="button" className="goal-head" aria-expanded={p.open} onClick={p.onToggle}>
         <h2>{c.title}</h2>
-        <small data-late={left < 0 ? '' : undefined}>
-          {left < 0 ? `Deadline passed ${shortDate(c.deadline)}` : `${dayLabel(c.deadline, now.date)}${left > 1 ? `, ${left} days left` : ''}`}
-        </small>
+        <small>{weekLine(p.week, c.weeklyTarget, ' this week')}{p.thinning && <em>Thinning: act now</em>}</small>
         {c.weeklyTarget > 0 && <Meter {...p.week} target={c.weeklyTarget} />}
-        <span>{weekLine(p.week, c.weeklyTarget, ' this week')}{p.thinning && <em>Thinning: act now</em>}</span>
-        {milestone && <span>Next milestone: {milestone.text} <small>{c.milestones.filter((m) => m.done).length} of {c.milestones.length}</small></span>}
       </button>
-      <ul>
-        {steps.slice(0, MOST_STEPS).map((a) => {
-          const at = next(a)
-          return (
-            <li key={a.id} className="todo" data-quiet={at ? '' : undefined}>
-              <Lead activity={a} />
-              <button type="button" className="todo-body" onClick={() => open(at ? { kind: 'block', id: at.id, date: at.date } : { kind: 'activity', id: a.id })}>
-                <span>{a.title}</span>
-                {at ? <small>{dayLabel(at.date, now.date)}, {formatTime(at.startMin)}</small> : a.dueDate && <Due date={a.dueDate} today={now.date} />}
-              </button>
-              {!at && (
-                <button type="button" className="icon-button" aria-label={`Place ${a.title}`} title="Place in the next gap" onClick={() => void place(a)}>
-                  <Icon name="place" />
-                </button>
-              )}
-            </li>
-          )
-        })}
-        {steps.length > MOST_STEPS && <li><button type="button" className="quiet" onClick={p.onOpen}>{steps.length - MOST_STEPS} more</button></li>}
-        {!steps.length && <li><button type="button" className="quiet" onClick={p.onOpen}><Icon name="add" />Add a next step</button></li>}
-      </ul>
+      {p.open && (
+        <dl>
+          <div className="about"><dt>Description</dt><dd>{text ? <Linked text={text} /> : 'None yet'}</dd></div>
+          <div>
+            <dt>Deadline</dt>
+            <dd data-late={left < 0 ? '' : undefined}>{fullDate(c.deadline)}<small>{left < 0 ? 'Passed' : left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'} left`}</small></dd>
+          </div>
+          <div><dt>Weekly target</dt><dd>{c.weeklyTarget ? hours(c.weeklyTarget) : 'None'}</dd></div>
+        </dl>
+      )}
     </article>
   )
 }
-
-function GoalCard(p: {
-  campaign: Campaign
-  weeks: Map<string, number>
-  activities: Activity[]
-  onOpen: (a: Activity) => void
-  onClose: () => void
-}) {
-  const { run, now } = useApp()
-  const tabs = useTabs() ?? []
-  const c = p.campaign
-  const place = usePlace(Array.from({ length: 7 }, (_, i) => addDays(now.date, i)))
-  const save = (fields: Partial<Campaign>, message = `Changed ${fields.title ?? c.title}`) =>
-    void run(change(message, null, (tx) => tx.patch('campaigns', c.id, fields)))
-  const todos = p.activities.filter((a) => a.campaignId === c.id && a.doneAt === null)
-  const recent = [...p.weeks].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8)
-  const setMilestones = (milestones: Campaign['milestones']) => save({ milestones })
-  return (
-    <Panel title="Goal" onClose={p.onClose}>
-      <div className="form">
-        <SavedText label="Name" value={c.title} required onSave={(title) => save({ title })} />
-        <SavedText label="What does winning look like?" value={c.victory} lines={2} onSave={(victory) => save({ victory })} />
-        <div className="pair">
-          <label>Deadline<input type="date" value={c.deadline} onChange={(e) => e.target.value && save({ deadline: e.target.value })} /></label>
-          <Choice label="Weekly target" value={c.weeklyTarget} options={TARGETS} onChange={(weeklyTarget) => save({ weeklyTarget })} />
-        </div>
-        <div>
-          <h3>To-dos</h3>
-          <ul className="lines">
-            {todos.map((a) => (
-              <li key={a.id}>
-                <button type="button" className="link" onClick={() => p.onOpen(a)}>{a.title}</button>
-                <button type="button" onClick={() => void place(a)} aria-label={`Place ${a.title}`} title="Place in the next gap">Place</button>
-              </li>
-            ))}
-          </ul>
-          {tabs[0] && (
-            <AddLine
-              label="New to-do for this goal"
-              onAdd={(title) =>
-                void run(change(`Added ${title}`, null, (tx) => {
-                  const tab = tabs.find((t) => !t.must) ?? tabs[0]
-                  return tx.add('activities', { ...newActivity(title, tab.id, false), campaignId: c.id })
-                }))}
-            />
-          )}
-        </div>
-        <div>
-          <h3>Milestones</h3>
-          <ul className="lines">
-            {c.milestones.map((m) => (
-              <li key={m.id}>
-                <label className="tick">
-                  <input type="checkbox" checked={m.done} onChange={() => setMilestones(c.milestones.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))} />
-                  {m.text}
-                </label>
-                <button type="button" aria-label={`Remove ${m.text}`} className="icon-button" onClick={() => setMilestones(c.milestones.filter((x) => x.id !== m.id))}><Icon name="close" /></button>
-              </li>
-            ))}
-          </ul>
-          <AddLine label="New milestone" onAdd={(text) => setMilestones([...c.milestones, { id: crypto.randomUUID(), text, done: false }])} />
-        </div>
-        {recent.length > 0 && (
-          <details className="more">
-            <summary>Hours by week</summary>
-            <table className="figures">
-              <tbody>{recent.map(([w, m]) => <tr key={w}><th scope="row">Week of {shortDate(w)}</th><td>{hours(m)}</td></tr>)}</tbody>
-            </table>
-          </details>
-        )}
-        <div className="pair">
-          <button type="button" className="primary" onClick={() => { p.onClose(); save({ status: 'won', closedOn: now.date }, `Achieved ${c.title}`) }}>Mark achieved</button>
-          <button type="button" onClick={() => { p.onClose(); save({ status: 'retired', closedOn: now.date }, `Retired ${c.title}`) }}>Retire</button>
-        </div>
-        <div className="card-foot">
-          <span />
-          <DeleteButton what="goal" onDelete={() => { p.onClose(); void run(change(`Deleted ${c.title}`, null, (tx) => tx.remove('campaigns', c.id))) }} />
-        </div>
-      </div>
-    </Panel>
-  )
-}
+const fullDate = (d: string) => `${shortDate(d)} ${d.slice(0, 4)}`
 
 const NONE: Block[] = []
 
 export function Goals({ view }: { view: string }) {
-  const { run, now, open: openCard } = useApp()
+  const { now } = useApp()
   const saved = useRows('campaigns')
   const campaigns = saved ?? []
   const activities = useRows('activities') ?? []
   const events = useRows('events') ?? []
   const blocks = useLiveQuery(() => db.blocks.filter((b) => b.done && b.deletedAt === null).toArray(), []) ?? NONE
   const monday = mondayOf(now.date)
-  const days = useDays(monday, addDays(now.date, 7))
+  const thisWeek = useDays(monday, addDays(monday, 6)).flatMap((d) => d.blocks)
   const [openId, setOpen] = useState<string | null>(view || null)
   // A search result can point at one goal.
   useEffect(() => setOpen(view || null), [view])
+  if (!saved) return null
   const active = campaigns.filter((c) => c.status === 'active').sort((a, b) => a.deadline.localeCompare(b.deadline))
-    .map((campaign) => {
-      const weeks = weeklyMinutes(campaign, activities, blocks)
-      return { campaign, weeks, thinning: isThinning(campaign, weeks, now.date) }
-    })
+  if (view.split('/')[0] === 'edit') return <EditGoals goals={active} />
+  const rows = active.map((campaign) => {
+    const weeks = weeklyMinutes(campaign, activities, blocks)
+    return { campaign, weeks, thinning: isThinning(campaign, weeks, now.date) }
+  })
   const won = campaigns.filter((c) => c.status === 'won').sort((a, b) => b.closedOn!.localeCompare(a.closedOn!))
-  const open = active.find((g) => g.campaign.id === openId)
-  const all = days.flatMap((d) => d.blocks)
-  const thisWeek = all.filter((b) => b.date <= addDays(monday, 6))
-  const ahead = all.filter((b) => !b.done && (b.date > now.date || (b.date === now.date && endOf(b) > now.minute)))
   return (
     <>
       <Bar title="Goals">
-        <nav aria-label="Goals"><a className="bar-link" href="#review">Weekly review</a></nav>
+        <nav aria-label="Goals"><a className="bar-link" href="#goals/edit">{active.length ? 'Edit goals' : 'Set a goal'}</a></nav>
       </Bar>
       <main className="page goals">
-        {saved && !active.length && <p className="empty">A goal gathers hours from the blocks you finish. Name one to start.</p>}
-        {active.map((g) => (
+        {!active.length && <p className="empty">A goal gathers hours from the tasks you finish for it.</p>}
+        {rows.map((g) => (
           <GoalNow
-            key={g.campaign.id} {...g} activities={activities} ahead={ahead}
-            week={progress(g.campaign, activities, thisWeek, now)} onOpen={() => setOpen(g.campaign.id)}
+            key={g.campaign.id} {...g} week={progress(g.campaign, activities, thisWeek, now)}
+            open={openId === g.campaign.id} onToggle={() => setOpen(openId === g.campaign.id ? null : g.campaign.id)}
           />
         ))}
-        {saved && (active.length < MOST ? (
-          <AddLine
-            label="Name a new goal"
-            onAdd={(title) =>
-              void run(change(`Added ${title}`, null, async (tx) => {
-                const id = await tx.add('campaigns', {
-                  title, victory: '', startDate: now.date, deadline: addDays(now.date, 90),
-                  milestones: [], weeklyTarget: 0, status: 'active', closedOn: null,
-                })
-                setOpen(id)
-              }))}
-          />
-        ) : <p className="key">Five goals is the most at once. Achieve or retire one to start another.</p>)}
-        {active.length > 0 && (
+        {rows.length > 0 && (
           <section aria-label="The year">
             <h2>The year</h2>
             <div className="months" aria-hidden="true"><span>Jan</span><span>Apr</span><span>Jul</span><span>Oct</span></div>
-            {active.map((g) => (
-              <button key={g.campaign.id} type="button" className="campaign" aria-label={`${g.campaign.title}, hours by week`} onClick={() => setOpen(g.campaign.id)}>
+            {rows.map((g) => (
+              <div key={g.campaign.id} className="campaign">
                 <small>{g.campaign.title}</small>
                 <Band {...g} events={events} />
-              </button>
+              </div>
             ))}
             <p className="key">Width is hours put in lately. Dashes are what is left. The diamond is the deadline. Shaded: holiday.</p>
           </section>
@@ -278,23 +157,68 @@ export function Goals({ view }: { view: string }) {
               {won.map((c) => (
                 <li key={c.id}>
                   <b>{c.title}</b>{c.victory && <span>{c.victory}</span>}
-                  <small>{record(c, weeklyMinutes(c, activities, blocks))}, {shortDate(c.closedOn!)} {c.closedOn!.slice(0, 4)}</small>
+                  <small>{record(c, weeklyMinutes(c, activities, blocks))}, {fullDate(c.closedOn!)}</small>
                 </li>
               ))}
             </ul>
           </section>
         )}
       </main>
-      {open && (
-        <GoalCard
-          key={open.campaign.id}
-          campaign={open.campaign}
-          weeks={open.weeks}
-          activities={activities}
-          onOpen={(a) => { setOpen(null); openCard({ kind: 'activity', id: a.id }) }}
-          onClose={() => { setOpen(null); if (view) location.hash = 'goals' }}
-        />
-      )}
     </>
+  )
+}
+
+/** The one place goals change. Nothing is kept until Save, so a change is always meant. */
+function EditGoals({ goals }: { goals: Campaign[] }) {
+  return (
+    <>
+      <Bar title="Edit goals">
+        <nav aria-label="Goals"><a className="bar-link" href="#goals">Done</a></nav>
+      </Bar>
+      <main className="page goals">
+        {goals.map((c) => <GoalForm key={`${c.id}${c.updatedAt}`} goal={c} />)}
+        {goals.length < MOST ? <GoalForm key={`new${goals.length}`} />
+          : <p className="key">Five goals is the most at once. Achieve or retire one to start another.</p>}
+      </main>
+    </>
+  )
+}
+
+function GoalForm({ goal: c }: { goal?: Campaign }) {
+  const { run, now } = useApp()
+  const saved = { title: c?.title ?? '', victory: c ? goalText(c) : '', deadline: c?.deadline ?? addDays(now.date, 90), weeklyTarget: c?.weeklyTarget ?? 0 }
+  const [draft, setDraft] = useState(saved)
+  const set = (fields: Partial<typeof saved>) => setDraft((d) => ({ ...d, ...fields }))
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved)
+  const patch = (fields: Partial<Campaign>, message: string) =>
+    void run(change(message, null, (tx) => tx.patch('campaigns', c!.id, fields)))
+  return (
+    <form
+      className="box goal-form" aria-label={c?.title ?? 'New goal'} data-keep={changed ? '' : undefined}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const fields = { ...draft, title: draft.title.trim(), victory: draft.victory.trim(), milestones: [] }
+        if (!fields.title) return
+        if (c) patch(fields, `Changed ${fields.title}`)
+        else void run(change(`Set ${fields.title}`, null, (tx) => tx.add('campaigns', { ...fields, startDate: now.date, status: 'active', closedOn: null })))
+      }}
+    >
+      <label>{c ? 'Goal' : 'New goal'}<input required maxLength={120} autoComplete="off" value={draft.title} onChange={(e) => set({ title: e.target.value })} /></label>
+      <label>Description<textarea rows={3} maxLength={20_000} value={draft.victory} onChange={(e) => set({ victory: e.target.value })} /></label>
+      <div className="pair">
+        <DayBox live label="Deadline" value={draft.deadline} onChange={(d) => d && set({ deadline: d })} />
+        <TargetBox live value={draft.weeklyTarget} onChange={(weeklyTarget) => set({ weeklyTarget })} />
+      </div>
+      <div className="card-foot">
+        <button type="submit" className="primary" disabled={!changed || !draft.title.trim()}>{c ? 'Save' : 'Set goal'}</button>
+        {c && (
+          <span>
+            <button type="button" onClick={() => patch({ status: 'won', closedOn: now.date }, `Achieved ${c.title}`)}>Mark achieved</button>
+            <button type="button" onClick={() => patch({ status: 'retired', closedOn: now.date }, `Retired ${c.title}`)}>Retire</button>
+            <DeleteButton what="goal" onDelete={() => void run(change(`Deleted ${c.title}`, null, (tx) => tx.remove('campaigns', c.id)))} />
+          </span>
+        )}
+      </div>
+    </form>
   )
 }

@@ -8,9 +8,6 @@ main.tasks > * {
 .tasks section {
   margin-top: 1.5rem;
 }
-.page > ul {
-  padding-left: 1.2rem;
-}
 .tasks ul {
   padding: 0;
   list-style: none;
@@ -22,6 +19,14 @@ main.tasks > * {
   min-height: 44px;
   margin-left: -0.6rem;
   border-bottom: 1px solid var(--stone);
+}
+.tasks h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+}
+.tasks h2 small {
+  font-size: 0.75rem;
 }
 .task > input {
   flex: 1;
@@ -40,16 +45,47 @@ main.tasks > * {
 .task small {
   margin-right: 0.5rem;
 }
-.when-button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 36px;
-  min-height: 36px;
-  color: var(--quiet);
+/* A value in a row looks like text until it is wanted. */
+.tasks .due-box .typed,
+.box .series .typed {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 0.5rem;
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
 }
-.when-button small {
-  margin: 0 0.4rem;
+.tasks .due-box .typed:focus,
+.box .series .typed:focus {
+  background: #fff;
+  border-color: var(--edge);
+}
+.due-box {
+  flex: none;
+  width: 7.5rem;
+}
+.tasks .due-box .typed {
+  color: var(--quiet);
+  text-align: right;
+}
+.tasks .due-box[data-late] .typed {
+  color: var(--oxblood);
+  font-weight: 600;
+}
+.due-box .hint {
+  right: 0;
+  left: auto;
+}
+@media (hover: hover) {
+  .tasks .due-box .typed:hover,
+  .box .series .typed:hover {
+    border-color: var(--edge);
+  }
+  .task:not(:hover, :focus-within) .icon-button {
+    opacity: 0.45;
+  }
 }
 .add-row {
   display: flex;
@@ -75,14 +111,6 @@ main.tasks > * {
   padding-left: 0.7rem;
   border-left: 2px solid var(--oxblood);
   font-weight: 550;
-}
-.item-form {
-  display: grid;
-  gap: 0.9rem;
-  padding: 0.8rem;
-  background: var(--paper);
-  border: 1px solid var(--stone);
-  border-radius: var(--radius);
 }
 .page > * + :is(h2, .box, .add-line) {
   margin-top: 1.25rem;
@@ -140,20 +168,102 @@ main.tasks > * {
 .lines.box {
   padding: 0.2rem 1rem;
 }
-.week-grid select {
-  font-size: 0.8rem !important;
+
+/* Repeats */
+.all-series {
+  padding: 0.2rem 1rem;
+  list-style: none;
+}
+.series {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 226px 5.8rem 5.4rem 9rem 7rem 36px;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 52px;
+}
+.series + .series {
+  border-top: 1px solid var(--stone);
+}
+.series.head {
+  min-height: 34px;
+  color: var(--quiet);
+  font-size: 0.75rem;
+}
+.series.head span:nth-child(n + 3) {
+  padding-left: 0.5rem;
+}
+.series b {
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.weekdays {
+  display: flex;
+  gap: 3px;
+}
+.box .weekdays button:not(.primary) {
+  width: 29px;
+  min-height: 29px;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 0.75rem;
+  border: 0;
+  border-radius: 50%;
+}
+.box .weekdays button[aria-pressed='true'] {
+  color: #fff;
+  font-weight: 600;
+  background: var(--ink);
+}
+.templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.box.template > input {
+  min-height: 40px;
+  padding: 0 0.4rem;
+  margin: -0.3rem 0 0 -0.4rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  background: none;
+  border-color: transparent;
+}
+.box.template > input:is(:hover, :focus) {
+  border-color: var(--edge);
+}
+.use {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+.box.template > button:last-child {
+  color: var(--quiet);
+  font-size: var(--small);
+  border: 0;
+  padding: 0;
+}
+@media (max-width: 1179px) {
+  .series {
+    grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+    padding: 0.5rem 0;
+  }
+  .series > :is(b, .weekdays) {
+    grid-column: 1 / -1;
+  }
+  .series.head {
+    display: none;
+  }
 }
 
 /* Goals */
-.goals > section {
-  margin-top: 2.25rem;
+main.goals > * {
+  max-width: 860px;
 }
 .goal {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.5rem 2rem;
   margin-bottom: 0.75rem;
-  padding: 0.9rem 1rem;
+  overflow: hidden;
   background: #fff;
   border: 1px solid var(--stone);
   border-radius: 10px;
@@ -161,20 +271,87 @@ main.tasks > * {
 .goal-head {
   display: grid;
   grid-template-columns: 1fr auto;
-  align-content: start;
   align-items: baseline;
-  gap: 0.45rem 1rem;
+  gap: 0.6rem 1rem;
+  width: 100%;
+  padding: 0.95rem 1.1rem;
   text-align: left;
+  border-radius: 0;
 }
-.goal-head > :is(span, .meter) {
-  grid-column: 1 / -1;
-}
-.goal-head > span {
-  font-size: var(--small);
+.goal-head:focus-visible {
+  outline-offset: -3px;
+  border-radius: 10px;
 }
 .goal-head h2 {
   overflow-wrap: anywhere;
   font-size: 1.0625rem;
+}
+.goal-head .meter {
+  grid-column: 1 / -1;
+}
+.goal dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 2rem;
+  margin: 0;
+  padding: 0.95rem 1.1rem 1.1rem;
+  border-top: 1px solid var(--stone);
+}
+.goal .about {
+  grid-column: 1 / -1;
+}
+dt {
+  color: var(--quiet);
+  font-size: var(--small);
+}
+dd {
+  margin: 0.15rem 0 0;
+}
+.goal dd small {
+  margin-left: 0.6rem;
+}
+.goal dd[data-late] small {
+  color: var(--oxblood);
+  font-weight: 600;
+}
+main.settings > * {
+  max-width: 760px;
+}
+.box.goal-form textarea {
+  field-sizing: content;
+  min-height: 5.4em;
+}
+.box .week-grid select {
+  min-height: 32px;
+  padding: 0 0.3rem;
+  color: var(--quiet);
+  font-size: 0.75rem;
+  background: none;
+  border-color: transparent;
+}
+.box .week-grid select:is(:hover, :focus) {
+  border-color: var(--edge);
+}
+main.goals > .goal-form {
+  max-width: 640px;
+  display: grid;
+  gap: 1rem;
+}
+.goal-form > * {
+  margin: 0 !important;
+}
+.goal-form .card-foot {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.box.goal-form .card-foot span button {
+  color: var(--quiet);
+  font-size: var(--small);
+  border: 0;
+  padding: 0 0.6rem;
+}
+.goals > section {
+  margin-top: 2.25rem;
 }
 .goal em {
   margin-left: 0.7rem;
@@ -207,6 +384,9 @@ main.tasks > * {
 }
 .meter[data-met] b {
   background: var(--bronze);
+}
+.goals h2 + .months {
+  margin-top: 0.8rem;
 }
 .months {
   display: grid;
@@ -269,18 +449,6 @@ main.tasks > * {
 .goals section .key {
   margin-top: 0.8rem;
 }
-.figures {
-  width: 100%;
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-.figures th {
-  text-align: left;
-  font-weight: 400;
-}
-.figures td {
-  text-align: right;
-}
 .gestae {
   margin-top: 2rem;
   padding-top: 1rem;
@@ -302,10 +470,90 @@ main.tasks > * {
 .review {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem 3rem;
+  align-items: start;
+  gap: 1.25rem;
+}
+.review > .box {
+  height: 100%;
+  padding: 1rem 1.15rem;
+  margin: 0;
 }
 .review h2 {
   margin-bottom: 0.5rem;
+}
+.review > :is(.figures, .days) {
+  grid-column: 1 / -1;
+}
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 3rem;
+  margin: 0.6rem 0 0;
+}
+.figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.figures dd {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.days a {
+  display: flex;
+  flex-direction: column;
+  padding: 0.6rem 0.6rem 0.7rem;
+  color: var(--ink);
+  font-size: var(--small);
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+.days b {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+.days [data-today] b {
+  color: var(--oxblood);
+}
+.days p {
+  display: -webkit-box;
+  margin-top: 0.4rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.tower {
+  display: flex;
+  align-items: end;
+  height: 88px;
+  border-bottom: 1px solid var(--edge);
+}
+.tower i {
+  width: 22px;
+  background: #57524b;
+  border-radius: 4px 4px 0 0;
+}
+.days [data-today] .tower i {
+  background: var(--oxblood);
+}
+.ahead h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.ahead .primary {
+  margin-left: auto;
+  font-size: var(--small);
 }
 .review-goal {
   display: grid;
@@ -411,8 +659,9 @@ main.tasks > * {
   overflow-wrap: anywhere;
 }
 @media (hover: hover) {
+  .days a:hover,
   .ahead button:hover,
-  .goal:has(.goal-head:hover) {
+  .goal-head:hover {
     background: var(--side);
   }
 }
@@ -422,13 +671,8 @@ main.tasks > * {
   main.page {
     padding: 0.6rem 1rem 7rem;
   }
-  .goal {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 0.8rem 0.9rem 0.5rem;
-  }
-  .review {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.75rem;
+  .days {
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   }
   .ahead > div {
     grid-template-columns: minmax(0, 1fr);
@@ -457,4 +701,68 @@ main.tasks > * {
   padding: 0 0.75rem;
   font-size: var(--small);
   border: 1px solid var(--edge);
+}
+
+/* Settings */
+.box ol {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.box ol li + li {
+  margin-top: 0.35rem;
+}
+.box .more p {
+  margin: 0.6rem 0;
+  color: var(--quiet);
+}
+
+/* Closing the day */
+main.close > * {
+  max-width: 620px;
+}
+.close-date {
+  color: var(--quiet);
+}
+.close .aim {
+  margin-top: 1rem;
+}
+.close section {
+  margin: 1.5rem 0;
+}
+.close h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.close h2 small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.close-list {
+  padding: 0;
+  list-style: none;
+}
+.close-list li {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  margin-left: -0.7rem;
+}
+.close-list span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.close label {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.close textarea {
+  padding: 0.7rem 0.8rem;
+  font-weight: 400;
+  line-height: 1.5;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  resize: vertical;
 }

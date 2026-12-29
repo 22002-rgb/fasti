@@ -4,10 +4,10 @@ import {
   verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server'
 import {
-  type Activity, type Block, type Checkin, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Tab, type Vow,
+  type Block, type Checkin, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Vow,
 } from '../shared/records'
 import { type Plan, resolveDay } from '../shared/ordo'
-import { blockNotices, type Notice, remindDates, remindersBetween, reminderText } from '../shared/schedule'
+import { blockNotices, type Notice, REMIND_PREF, remindDates, remindersBetween, reminderText } from '../shared/schedule'
 import type { Env } from './index'
 import { fromB64url, newVapidKeys, send, type Subscription, toB64url, type VapidKeys } from './push'
 
@@ -112,7 +112,12 @@ export class Store extends DurableObject<Env> {
           this.sql.exec('DELETE FROM devices WHERE endpoint = ?', String(body.endpoint))
           return json({})
         case 'POST push/test':
-          return json({ sent: await this.notify({ title: 'Fasti', body: 'Notifications work on this device.', tag: 'test' }) })
+          return json({ sent: await this.notify({
+            at: Date.now(), title: 'Fasti', body: 'This is how a reminder looks, sounds and feels.', tag: 'test',
+          }) })
+        case 'POST checkin':
+          await this.allHeld(body)
+          return json({})
       }
       throw new Refusal('Not found.', 404)
     } catch (e) {
@@ -272,8 +277,8 @@ export class Store extends DurableObject<Env> {
     this.setMeta('origin', url.origin)
     const moved = validZone(req.timeZone) && req.timeZone !== this.meta('timeZone')
     if (moved) this.setMeta('timeZone', req.timeZone)
-    // Goals and display choices never change what is due.
-    if (moved || req.changes.some((c) => c.table !== 'campaigns' && c.table !== 'prefs'))
+    // Goals and most choices never change what is due.
+    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || c.data.id === REMIND_PREF)))
       await this.schedule()
 
     const rows = this.rows<{ tbl: string; rev: number; data: string }>(
@@ -312,13 +317,13 @@ export class Store extends DurableObject<Env> {
     return {}
   }
 
-  private async notify({ title, body, tag }: Omit<Notice, 'at'>) {
+  private async notify(notice: Notice) {
     const keys = await this.vapid()
     const subject = this.meta<string>('origin') ?? 'https://example.com'
     const devices = this.rows<{ endpoint: string; sub: string }>('SELECT endpoint, sub FROM devices')
     await Promise.all(devices.map(async (d) => {
       try {
-        const keep = await send(JSON.parse(d.sub), keys, subject, JSON.stringify({ title, body, tag }))
+        const keep = await send(JSON.parse(d.sub), keys, subject, JSON.stringify(notice))
         if (!keep) this.sql.exec('DELETE FROM devices WHERE endpoint = ?', d.endpoint)
       } catch (e) {
         console.error('push failed', e)
@@ -342,23 +347,42 @@ export class Store extends DurableObject<Env> {
     return row && (JSON.parse(row.data) as T)
   }
 
+  /** "All held", pressed on a notification. Habits already answered keep their answer. */
+  private async allHeld({ date, time }: Record<string, any>) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || !Number.isInteger(time)) throw new Refusal('That check-in is not valid.')
+    const at = Date.now()
+    this.ctx.storage.transactionSync(() => {
+      let rev = this.meta<number>('rev') ?? 0
+      for (const v of this.table<Vow>('vows')) {
+        if (!v.active || v.deletedAt !== null || !v.times.includes(time)) continue
+        const id = `${v.id}|${date}|${time}`
+        const old = this.one<Checkin>('checkins', id)
+        if (old && old.deletedAt === null && old.state !== 'blank') continue
+        const made: Checkin = {
+          id, vowId: v.id, date, time, state: 'held', updatedAt: Math.max(at, (old?.updatedAt ?? 0) + 1), deletedAt: null,
+        }
+        this.sql.exec('INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?)', 'checkins', id, made.updatedAt, ++rev, JSON.stringify(made))
+      }
+      this.setMeta('rev', rev)
+    })
+    await this.schedule()
+  }
+
   /** Everything to send after `from` and up to `to`: habit check-ins, and blocks that ask for it. */
   private reminders(from: number, to: number): Notice[] {
     const zone = this.meta<string>('timeZone') ?? 'UTC'
     const dates = remindDates(zone, from, to)
     const span = [dates[0], dates.at(-1)!] as const
     const checkins = remindersBetween(this.table<Vow>('vows'), this.dated<Checkin>('checkins', ...span), zone, from, to)
-      .map((r) => ({ at: r.at, tag: reminderText(r).title, ...reminderText(r) }))
+      .map((r): Notice => ({
+        at: r.at, tag: reminderText(r).title, ...reminderText(r), date: r.date, checkin: { date: r.date, time: r.time, many: r.vows.length > 1 },
+      }))
     const saved = this.dated<Block>('blocks', ...span)
     const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), events: this.table('events') }
     const blocks = dates.flatMap((d) => resolveDay(d, saved.filter((b) => b.date === d), plan).blocks)
-      .filter((b) => typeof b.remind === 'number' && !this.isMust(b))
-    return [...checkins, ...blockNotices(blocks, zone, from, to)].sort((a, b) => a.at - b.at)
-  }
-  /** Must items never notify, whatever their block says. */
-  private isMust(b: Block) {
-    const activity = b.activityId ? this.one<Activity>('activities', b.activityId) : undefined
-    return !!activity && !!this.one<Tab>('tabs', activity.tabId)?.must
+    const usual = this.one<{ value: unknown; deletedAt: number | null }>('prefs', REMIND_PREF)
+    const minutes = usual?.deletedAt === null && typeof usual.value === 'number' ? usual.value : null
+    return [...checkins, ...blockNotices(blocks, zone, from, to, minutes)].sort((a, b) => a.at - b.at)
   }
 
   /** Wakes at the next reminder, in the time zone of the device that synced last. */

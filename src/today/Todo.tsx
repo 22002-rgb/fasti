@@ -1,75 +1,73 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { type PointerEvent, useState } from 'react'
-import { todoGroups } from '../../shared/activities'
+import { dueOf, todoGroups } from '../../shared/activities'
 import type { Activity, Block } from '../../shared/records'
-import { DAY_NAMES, dayLabel, formatLength, formatTime, weekday } from '../../shared/time'
-import { Tick, useFinish } from '../cards/ActivityCard'
-import { usePlace } from '../cards/Cards'
-import { useApp, useRows, useTabs } from '../ui/app'
-import { Icon } from '../ui/Icon'
+import { DAY_NAMES, formatTime, SNAP, weekday } from '../../shared/time'
+import { Due, Lead } from '../cards/ActivityCard'
+import { db } from '../data/db'
 import type { useBlockDrag } from '../plan/useBlockDrag'
+import { useApp, useRows, useTabs } from '../ui/app'
 
-/** The circle finishes a task. A routine stays on its list, so it shows whether today's is done. */
-export function Lead({ activity: a, doneToday }: { activity: Activity; doneToday?: boolean }) {
-  const finish = useFinish()
-  if (a.kind === 'task' || a.doneAt !== null)
-    return <Tick label={a.title} done={a.doneAt !== null} onToggle={() => void finish(a, a.doneAt === null)} />
+/** What to say beside a task: when it is planned, when it is due, or how far along it is. */
+function Beside({ activity: a, block }: { activity: Activity; block?: Block }) {
+  const { now, date } = useApp()
+  const due = dueOf(a)
+  const steps = a.checklist.length > 0 && `${a.checklist.filter((s) => s.done).length}/${a.checklist.length}`
   return (
-    <span className="lead" title={doneToday ? 'Done today' : 'Routine: stays on its list'}>
-      <Icon name={doneToday ? 'check' : 'repeat'} />
-    </span>
+    <>
+      {steps && <small>{steps}</small>}
+      {block ? <small>{block.date !== date && `${DAY_NAMES[weekday(block.date)]} `}{formatTime(block.startMin)}</small>
+        : due && <Due date={due} today={now.date} />}
+    </>
   )
 }
 
-export const Due = ({ date, today }: { date: string; today: string }) => (
-  <small data-late={date <= today ? '' : undefined}>{date < today ? `Overdue, ${dayLabel(date, today)}` : dayLabel(date, today)}</small>
-)
-
-function Row(p: { activity: Activity; block?: Block; dates?: string[]; dragging: ReturnType<typeof useBlockDrag> }) {
-  const { now, open } = useApp()
-  const place = usePlace(p.dates)
+/** Drag it onto the day, tick it, or press it to see its notes. Changing it happens in Tasks. */
+function Row(p: { activity: Activity; block?: Block; planned?: boolean; dragging: ReturnType<typeof useBlockDrag> }) {
+  const { open } = useApp()
   const { activity: a, block } = p
   return (
-    <li className="todo" data-quiet={block ? '' : undefined}>
+    <li className="todo" data-quiet={p.planned || block?.done ? '' : undefined}>
       <Lead activity={a} doneToday={block?.done} />
       <button
         type="button"
         className="todo-body"
         onPointerDown={(e: PointerEvent<HTMLElement>) =>
-          p.dragging.begin(e, { id: a.id, label: a.title, startMin: null, lengthMin: a.defaultLength }, 'move')}
+          p.dragging.begin(e, { id: a.id, label: a.title, startMin: null, lengthMin: SNAP }, 'move')}
         onClick={() => !p.dragging.suppressClick.current && open({ kind: 'activity', id: a.id })}
         onContextMenu={(e) => e.preventDefault()}
       >
         <span>{a.title}</span>
-        {block ? <small>{block.date !== now.date && p.dates && `${DAY_NAMES[weekday(block.date)]} `}{formatTime(block.startMin)}</small>
-          : a.dueDate ? <Due date={a.dueDate} today={now.date} /> : <small>{formatLength(a.defaultLength)}</small>}
+        <Beside activity={a} block={block} />
       </button>
-      {!block && (
-        <button type="button" className="icon-button" aria-label={`Place ${a.title}`} title="Place in the next gap" onClick={() => void place(a)}>
-          <Icon name="place" />
-        </button>
-      )}
     </li>
   )
 }
 
-/** Everything that could fill the day, most urgent first. */
+/** Everything that could fill the day, what is due first. */
 export function Todo(p: {
   blocks: Block[]; date: string; minute: number
-  /** The days on screen, when there are several to place things on. */
-  dates?: string[]
   dragging: ReturnType<typeof useBlockDrag>
 }) {
-  const { add, open } = useApp()
+  const { now } = useApp()
   const tabs = useTabs() ?? []
-  const activities = useRows('activities') ?? []
+  const activities = useRows('activities')
   const [chosen, setChosen] = useState<string | null>(null)
+  // Something already given a time on another day is not offered again.
+  const elsewhere = useLiveQuery(
+    () => db.blocks.where('date').aboveOrEqual(now.date).filter((b) => b.deletedAt === null && !!b.activityId).toArray(), [now.date]) ?? []
+  const here = new Set(p.blocks.map((b) => b.id))
+  const all = [...p.blocks, ...elsewhere.filter((b) => b.date !== p.date && !here.has(b.id))]
   const tab = tabs.find((t) => t.id === chosen)
+  if (!activities) return null
   const shown = tab ? activities.filter((a) => a.tabId === tab.id) : activities
-  const { next, anytime, planned } = todoGroups(shown, tabs, p.blocks, p.date, p.minute)
-  const group = (title: string, rows: Activity[]) => rows.length > 0 && (
-    <section aria-label={title}>
+  const { due, lists, planned } = todoGroups(shown, tabs, all, p.date, p.minute)
+  // A routine or project keeps its place on its list, and says when it next comes up.
+  const next = (a: Activity) => p.blocks.find((b) => b.activityId === a.id && !b.done) ?? p.blocks.find((b) => b.activityId === a.id)
+  const group = (title: string, rows: Activity[]) => (
+    <section key={title} aria-label={title}>
       <h3>{title}</h3>
-      <ul>{rows.map((a) => <Row key={a.id} activity={a} dates={p.dates} dragging={p.dragging} />)}</ul>
+      <ul>{rows.map((a) => <Row key={a.id} activity={a} block={a.kind === 'task' ? undefined : next(a)} dragging={p.dragging} />)}</ul>
     </section>
   )
   return (
@@ -79,17 +77,16 @@ export function Todo(p: {
         {tabs.map((t) => (
           <button key={t.id} type="button" aria-pressed={tab?.id === t.id} onClick={() => setChosen(t.id)}>{t.name}</button>
         ))}
-        <button type="button" className="icon-button" aria-label="Edit lists" title="Edit lists" onClick={() => open({ kind: 'lists' })}><Icon name="more" /></button>
       </div>
-      {group('Next', next)}
-      {group('Anytime', anytime)}
+      {due.length > 0 && group('Due', due)}
+      {lists.map((l) => group(l.tab.name, l.rows))}
       {planned.length > 0 && (
         <section aria-label="Planned">
           <h3>Planned</h3>
-          <ul>{planned.map(({ activity, block }) => <Row key={activity.id} activity={activity} block={block} dates={p.dates} dragging={p.dragging} />)}</ul>
+          <ul>{planned.map(({ activity, block }) => <Row key={activity.id} activity={activity} block={block} planned dragging={p.dragging} />)}</ul>
         </section>
       )}
-      <button type="button" className="quiet" onClick={() => add({ tabId: tab?.id })}><Icon name="add" />Add a to-do</button>
+      {!due.length && !lists.length && !planned.length && <p className="key">Nothing waiting. <a href="#tasks">Open Tasks</a></p>}
     </div>
   )
 }

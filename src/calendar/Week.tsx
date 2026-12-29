@@ -11,7 +11,7 @@ import { useApp, useRows } from '../ui/app'
 import { Marks } from './Marks'
 import { type Day, onHoliday } from './useDays'
 
-const PX_PER_MIN = 14 / 15
+const PX_PER_MIN = 18 / 15
 
 /** The days across the top, which stay in view with everything that has no time. */
 export function WeekHead({ days }: { days: Day[] }) {
@@ -50,11 +50,8 @@ export function Week({ days }: { days: Day[] }) {
     // Only when a different week appears, not as the clock moves.
   }, [ready, days[0]?.date])
 
-  const dragging = useBlockDrag({ timeline, columns, range, pxPerMin: PX_PER_MIN, onDrop: (s, to, mode) => drop(s, to, mode, blocks, activities) })
+  const dragging = useBlockDrag({ timeline, columns, range, pxPerMin: PX_PER_MIN, onDrop: (s, to, mode, moved) => drop(s, to, mode, moved, blocks, activities) })
   const ghost = dragging.drag?.ghost
-  // A routine can go on several days, so only tasks leave the list once they have a time.
-  const once = new Set(activities.filter((a) => a.kind === 'task').map((a) => a.id))
-  const ahead = days.map((d) => d.date).filter((d) => d >= now.date)
   if (!ready) return <main className="week" />
   return (
     <>
@@ -76,15 +73,9 @@ export function Week({ days }: { days: Day[] }) {
           />
         </div>
         <aside>
-          <section aria-label="To do">
-            <h2>To do</h2>
-            <Todo
-              blocks={blocks.filter((b) => once.has(b.activityId ?? '') && b.date >= now.date)}
-              date={now.date}
-              minute={now.minute}
-              dates={ahead.length ? ahead : undefined}
-              dragging={dragging}
-            />
+          <section aria-label="Tasks">
+            <h2>Tasks</h2>
+            <Todo blocks={blocks.filter((b) => b.date >= now.date)} date={now.date} minute={now.minute} dragging={dragging} />
           </section>
         </aside>
       </main>

@@ -1,6 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { gaps, type Slot, WHOLE_DAY } from '../../shared/layout'
-import { formatLength, formatTime, SNAP } from '../../shared/time'
+import { useEffect, useRef, useState } from 'react'
 
 export { Panel } from './Panel'
 
@@ -112,57 +110,6 @@ export function Choice<T extends string | number>(p: {
   )
 }
 
-const LENGTHS = Array.from({ length: 48 }, (_, i) => (i + 1) * SNAP)
-const COMMON = [15, 30, 45, 60, 90, 120]
-/** Common lengths are one tap; the menu holds the rest, up to what fits. */
-export function LengthField(p: { label?: string; value: number; most?: number; onChange: (v: number) => void }) {
-  const most = p.most ?? LENGTHS.at(-1)!
-  const all = LENGTHS.filter((l) => l <= most || l === p.value)
-  const label = p.label ?? 'Length'
-  return (
-    <div className="field" role="group" aria-label={label}>
-      <span>{label}</span>
-      <div className="chips">
-        {COMMON.filter((l) => l <= most).map((l) => (
-          <button key={l} type="button" aria-pressed={p.value === l} onClick={() => p.onChange(l)}>{formatLength(l)}</button>
-        ))}
-        <select
-          aria-label={`Other ${label.toLowerCase()}`}
-          data-on={COMMON.includes(p.value) ? undefined : ''}
-          value={COMMON.includes(p.value) ? '' : p.value}
-          onChange={(e) => p.onChange(Number(e.target.value))}
-        >
-          {COMMON.includes(p.value) && <option value="" disabled>Other</option>}
-          {all.filter((l) => !COMMON.includes(l)).map((l) => <option key={l} value={l}>{formatLength(l)}</option>)}
-        </select>
-      </div>
-    </div>
-  )
-}
-
-/** Start and length, offering only what fits around the other blocks. */
-export function TimeFields(p: { others: Slot[]; slot: Slot; onChange: (s: Partial<Slot>) => void; children?: ReactNode }) {
-  const open = gaps(p.others, WHOLE_DAY)
-  const starts: number[] = []
-  for (const g of open)
-    for (let m = g.from; m + p.slot.lengthMin <= g.to; m += SNAP) starts.push(m)
-  const until = open.find((g) => g.from <= p.slot.startMin && p.slot.startMin < g.to)?.to ?? 0
-  return (
-    <>
-      <div className="pair">
-        {p.children}
-        <Choice
-          label="Starts"
-          value={p.slot.startMin}
-          options={starts.map((m) => ({ value: m, label: formatTime(m) }))}
-          onChange={(startMin) => p.onChange({ startMin })}
-        />
-      </div>
-      <LengthField value={p.slot.lengthMin} most={until - p.slot.startMin} onChange={(lengthMin) => p.onChange({ lengthMin })} />
-    </>
-  )
-}
-
 export function InkField(p: { name: string; ink: boolean; onChange: (ink: boolean) => void }) {
   return (
     <fieldset className="ink">
@@ -174,6 +121,20 @@ export function InkField(p: { name: string; ink: boolean; onChange: (ink: boolea
         </label>
       ))}
     </fieldset>
+  )
+}
+
+/** A few choices side by side, for when there are too few to need a menu. */
+export function Segments<T extends string>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; hideLabel?: boolean }) {
+  return (
+    <div className="field" role="group" aria-label={p.label}>
+      {!p.hideLabel && <span>{p.label}</span>}
+      <div className="chips">
+        {p.options.map((o) => (
+          <button key={o.value} type="button" aria-pressed={p.value === o.value} onClick={() => p.onChange(o.value)}>{o.label}</button>
+        ))}
+      </div>
+    </div>
   )
 }
 

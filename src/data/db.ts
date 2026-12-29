@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { TABLES, type TableName, type Tables } from '../../shared/records'
+import { guessKind } from '../../shared/activities'
+import { type Kind, TABLES, type TableName, type Tables, type Tab } from '../../shared/records'
 
 /** On the device, each record also carries a mark saying it still has to be sent. */
 export type Local<T> = T & { dirty: 0 | 1 }
@@ -33,17 +34,39 @@ db.version(2)
     }
   })
 
-/** The only thing Fasti starts with: three tab names, with the same ids on every device. */
+/** The only thing Fasti starts with: a list for each type of task, with the same ids on every device. */
 export const FIRST_TABS = [
-  { id: 'must', name: 'Must do', order: 0, must: true },
-  { id: 'should', name: 'Should do', order: 1, must: false },
-  { id: 'culture', name: 'Culture', order: 2, must: false },
-]
-// updatedAt 1 means a renamed tab from another device always wins over this default.
+  { id: 'must', name: 'To-do', order: 0, kind: 'task' },
+  { id: 'should', name: 'Routines', order: 1, kind: 'routine' },
+  { id: 'projects', name: 'Projects', order: 2, kind: 'project' },
+] satisfies Pick<Tab, 'id' | 'name' | 'order' | 'kind'>[]
+
+/**
+ * Gives a type to any list from before they had one, and makes every task match its list.
+ * Each version number goes up by one, so all devices reach the same records without a tug of war.
+ */
+export async function alignKinds() {
+  const [tabs, activities] = await Promise.all([db.tabs.toArray(), db.activities.toArray()])
+  const kinds = new Map<string, Kind>()
+  for (const t of tabs) {
+    const kind = t.kind ?? guessKind(t, activities)
+    kinds.set(t.id, kind)
+    if (!t.kind) await db.tabs.put({ ...t, kind, updatedAt: t.updatedAt + 1, dirty: 1 })
+  }
+  for (const a of activities) {
+    const kind = kinds.get(a.tabId)
+    if (a.deletedAt === null && kind && a.kind !== kind)
+      await db.activities.put({ ...a, kind, updatedAt: a.updatedAt + 1, dirty: 1 })
+  }
+}
+
+// updatedAt 1 means a renamed list from another device always wins over this default.
 db.on('ready', () =>
-  db.transaction('rw', db.tabs, async () => {
+  db.transaction('rw', db.tabs, db.activities, async () => {
+    const last = Math.max(-1, ...(await db.tabs.toArray()).map((t) => t.order))
     for (const t of FIRST_TABS)
       if (!(await db.tabs.get(t.id)))
-        await db.tabs.put({ ...t, updatedAt: 1, deletedAt: null, dirty: 1 })
+        await db.tabs.put({ ...t, order: Math.max(t.order, last + 1), updatedAt: 1, deletedAt: null, dirty: 1 })
+    await alignKinds()
   }),
 )
