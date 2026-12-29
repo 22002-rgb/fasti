@@ -202,8 +202,9 @@ main.tasks > * {
 .cell[data-holiday] {
   background: #f1eee9;
 }
-.cell[data-dim] {
-  opacity: 0.5;
+.cell[data-dim] > * {
+  color: var(--quiet);
+  font-weight: 400;
 }
 .cell[data-today] b {
   color: var(--oxblood);

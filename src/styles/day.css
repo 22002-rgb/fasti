@@ -66,7 +66,7 @@ aside h2 {
   background: var(--paper);
 }
 .open[data-gone] span {
-  opacity: 0.6;
+  opacity: 0.85;
 }
 @media (hover: hover) {
   .open:hover {
@@ -145,7 +145,7 @@ aside h2 {
   line-height: 1;
 }
 .block[data-faded] :is(.label, .when) {
-  color: #8b867e;
+  color: #746f67;
 }
 .block[data-done] .label {
   color: var(--quiet);
@@ -326,7 +326,7 @@ aside h2 {
   display: grid;
   place-items: center;
   width: 40px;
-  color: #8b867e;
+  color: #746f67;
 }
 .lead .icon {
   width: 18px;

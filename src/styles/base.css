@@ -73,7 +73,8 @@ button:disabled {
   color: #a39d94;
   cursor: default;
 }
-:focus-visible {
+:focus-visible,
+input[type='date']:focus-within {
   outline: 2px solid var(--oxblood);
   outline-offset: 1px;
 }
