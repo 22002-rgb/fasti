@@ -33,7 +33,7 @@ const post = (page: Page, path: string, body: unknown) =>
   }, [path, JSON.stringify(body)] as const)
 const addBlock = async (page: Page, label: string) => {
   await page.locator('.open').last().press('Enter')
-  await page.getByRole('region', { name: 'New block' }).getByLabel('Label').fill(label)
+  await page.getByLabel('What to add').fill(label)
   await page.keyboard.press('Enter')
   await expect(page.locator('.label', { hasText: label })).toBeVisible()
 }
@@ -67,7 +67,7 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
   await expect(b.getByText('Up to date')).toBeVisible()
   expect((await post(b, 'auth/link', {})).status).toBe(200)
 
-  await b.goto('/#hodie')
+  await b.goto('/#today')
   await expect(b.locator('.label')).toHaveText('Made before signing in')
 
   // A third device whose password manager already copied the passkey across.
@@ -91,7 +91,7 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
 
   // Offline on one, then back.
   await desk.setOffline(true)
-  await a.goto('/#hodie')
+  await a.goto('/#today')
   await addBlock(a, 'Made offline')
   await desk.setOffline(false)
   await a.evaluate(() => window.dispatchEvent(new Event('online')))
@@ -103,7 +103,7 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
   await b.getByRole('button', { name: 'Sign out and clear' }).click()
   await b.getByRole('button', { name: 'Sign in with your passkey' }).click()
   await expect(b.getByText('Up to date')).toBeVisible()
-  await b.goto('/#hodie')
+  await b.goto('/#today')
   await expect(b.locator('.label', { hasText: 'Made offline' })).toBeVisible()
 
   // A check-in is sent by the server at its time, to a stand-in push service.

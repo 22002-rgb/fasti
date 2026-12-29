@@ -47,12 +47,12 @@ test('an open app moves to a new version when it comes back into view', async ({
 
 test('it waits while something is open, then moves on the next return', async ({ page }) => {
   await page.locator('.open').last().press('Enter')
-  await page.getByLabel('Label').fill('Half typed')
+  await page.getByLabel('What to add').fill('Half typed')
   version = 2
   await returnToView(page)
   await page.waitForTimeout(1500)
   expect(await sameVisit(page)).toBe(true)
-  await expect(page.getByLabel('Label')).toHaveValue('Half typed')
+  await expect(page.getByLabel('What to add')).toHaveValue('Half typed')
   await page.getByRole('button', { name: 'Close' }).click()
   await returnToView(page)
   await expect.poll(() => sameVisit(page).catch(() => true)).toBe(false)

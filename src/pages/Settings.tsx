@@ -6,6 +6,7 @@ import { api, ApiError } from '../data/api'
 import { db } from '../data/db'
 import { isSignedIn, onSyncState, signedIn, signOut, sync, syncState, unsentCount } from '../data/sync'
 import { useApp } from '../ui/app'
+import { Bar } from '../ui/Shell'
 
 /** Browsers name these errors. The passkey library keeps the browser's own name. */
 const PASSKEY_ERRORS: Record<string, string> = {
@@ -86,7 +87,7 @@ function Notifications() {
   return (
     <section className="box" aria-label="Notifications">
       <h2>Notifications</h2>
-      <p>One at each check-in time, covering every vow due, in the time zone of the device you used last.</p>
+      <p>One at each habit check-in, in the time zone of the device you used last.</p>
       {state === 'none' && <p>This browser cannot receive them. On a phone, install Fasti to the home screen first.</p>}
       {state === 'blocked' && <p>They are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
       {state === 'off' && <button type="button" className="primary" onClick={() => void allow()}>Allow on this device</button>}
@@ -144,7 +145,7 @@ export function Settings() {
 
   return (
     <>
-      <header className="bar"><h1>Settings</h1></header>
+      <Bar title="Settings" />
       <main className="page" data-keep={busy || codes || link || typed ? '' : undefined}>
         {codes && <Codes codes={codes} onSaved={() => setCodes(null)} />}
         <section className="box" aria-label="Sync">

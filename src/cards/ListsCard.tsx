@@ -1,0 +1,50 @@
+import type { Tab } from '../../shared/records'
+import { change } from '../data/store'
+import { useApp, useRows, useTabs } from '../ui/app'
+import { AddLine, Panel, SavedText } from '../ui/fields'
+
+export function ListsCard({ onClose }: { onClose: () => void }) {
+  const { run } = useApp()
+  const tabs = useTabs() ?? []
+  const live = (useRows('activities') ?? []).filter((a) => a.doneAt === null)
+  const swap = (a: Tab, b: Tab) =>
+    void run(change('Moved a list', null, async (tx) => {
+      await tx.patch('tabs', a.id, { order: b.order })
+      await tx.patch('tabs', b.id, { order: a.order })
+    }))
+  return (
+    <Panel title="Edit lists" onClose={onClose}>
+      <ul className="lines">
+        {tabs.map((t, i) => {
+          const full = live.some((a) => a.tabId === t.id)
+          return (
+            <li key={t.id}>
+              <SavedText
+                label={`Name of ${t.name}`}
+                hideLabel
+                required
+                value={t.name}
+                onSave={(name) => void run(change('Renamed a list', null, (tx) => tx.patch('tabs', t.id, { name })))}
+              />
+              <button type="button" disabled={i === 0} aria-label={`Move ${t.name} up`} onClick={() => swap(t, tabs[i - 1])}>↑</button>
+              <button type="button" disabled={i === tabs.length - 1} aria-label={`Move ${t.name} down`} onClick={() => swap(t, tabs[i + 1])}>↓</button>
+              <button
+                type="button"
+                aria-label={`Remove ${t.name}`}
+                title={full ? 'Empty this list first' : 'Remove'}
+                disabled={tabs.length === 1 || full}
+                onClick={() => void run(change(`Removed ${t.name}`, null, (tx) => tx.remove('tabs', t.id)))}
+              >×</button>
+            </li>
+          )
+        })}
+      </ul>
+      <AddLine
+        label="New list"
+        onAdd={(name) =>
+          void run(change(`Added ${name}`, null, (tx) =>
+            tx.add('tabs', { name, must: false, order: Math.max(0, ...tabs.map((t) => t.order)) + 1 })))}
+      />
+    </Panel>
+  )
+}

@@ -49,3 +49,13 @@ export const daysBetween = (from: string, to: string) =>
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const shortDate = (date: string) =>
   toUtc(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+/** Today, Tomorrow, then "Fri 1 Jan", with the year only when it differs. */
+export function dayLabel(date: string, today: string): string {
+  const away = daysBetween(today, date)
+  if (away === 0) return 'Today'
+  if (away === 1) return 'Tomorrow'
+  if (away === -1) return 'Yesterday'
+  const year = away > 300 || away < -300 ? ` ${date.slice(0, 4)}` : ''
+  return `${DAY_NAMES[weekday(date)]} ${shortDate(date)}${year}`
+}

@@ -4,9 +4,11 @@ import { weeklyMinutes } from '../../shared/campaigns'
 import { addDays, DAY_NAMES, formatLength, mondayOf, shortDate } from '../../shared/time'
 import { blocksBetween } from '../data/store'
 import { useApp, useRows, useTabs } from '../ui/app'
+import { Icon } from '../ui/Icon'
+import { Bar } from '../ui/Shell'
 
 /** The Sunday review: what was done, what was held, and where the hours went. */
-export function Census() {
+export function Review() {
   const { now, goDay } = useApp()
   const [week, setWeek] = useState(mondayOf(now.date))
   const end = addDays(week, 6)
@@ -21,17 +23,16 @@ export function Census() {
   const next = addDays(week, 7)
   return (
     <>
-      <header className="bar">
-        <h1>Census <span>{shortDate(week)} to {shortDate(end)}</span></h1>
+      <Bar title={`${shortDate(week)} to ${shortDate(end)}`}>
         <nav aria-label="Week">
-          <button type="button" aria-label="Earlier week" onClick={() => setWeek(addDays(week, -7))}>‹</button>
-          <button type="button" aria-label="Later week" onClick={() => setWeek(next)}>›</button>
+          <button type="button" className="icon-button" aria-label="Earlier week" onClick={() => setWeek(addDays(week, -7))}><Icon name="back" /></button>
+          <button type="button" className="icon-button" aria-label="Later week" onClick={() => setWeek(next)}><Icon name="next" /></button>
         </nav>
-      </header>
+      </Bar>
       <main className="page">
         <h2>Musts done</h2>
         {done.length ? <ul>{done.map((b) => <li key={b.id}>{b.label}</li>)}</ul> : <p>None recorded this week.</p>}
-        <h2>Vows held</h2>
+        <h2>Habits held</h2>
         {vows.length ? (
           <ul>
             {vows.map((v) => {
@@ -41,8 +42,8 @@ export function Census() {
               return <li key={v.id}>{v.name}: {held.size} of 7 days{slipped.size > 0 && `, ${slipped.size} slipped`}</li>
             })}
           </ul>
-        ) : <p>No vows yet.</p>}
-        <h2>Hours per campaign</h2>
+        ) : <p>No habits yet.</p>}
+        <h2>Hours per goal</h2>
         {campaigns.length ? (
           <ul>
             {campaigns.map((c) => {
@@ -50,8 +51,8 @@ export function Census() {
               return <li key={c.id}>{c.title}: {m ? formatLength(m) : '0h'}{c.weeklyTarget > 0 && ` of ${formatLength(c.weeklyTarget)}`}</li>
             })}
           </ul>
-        ) : <p>No campaigns yet.</p>}
-        <h2>Pencil the next week</h2>
+        ) : <p>No goals yet.</p>}
+        <h2>Plan the next week</h2>
         <div className="chips">
           {DAY_NAMES.map((n, i) => (
             <button key={n} type="button" onClick={() => goDay(addDays(next, i))}>{n} {shortDate(addDays(next, i))}</button>

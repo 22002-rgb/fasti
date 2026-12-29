@@ -2,7 +2,7 @@
 
 Today at a glance, and the year behind it. See [BRIEF.md](BRIEF.md) for the design.
 
-The whole skeleton is in place: Hodie, Vota, Ordo, Annus, Expeditiones, Census, sync, sign-in and check-in notifications. Annus and Expeditiones are first versions, waiting for their design session.
+Screens: Today, Calendar, Tasks and Goals, with a weekly Review, Repeats and Settings behind them. Anything can be added from anywhere with one line, such as `gym 6pm 1h` or `essay fri`. The brief's Latin names were replaced by plain ones; the code keeps `vows` and `campaigns` for habits and goals, because saved data uses those names.
 
 ```bash
 npm install
@@ -13,7 +13,8 @@ npm run e2e     # computer, phone and server browser tests
 
 - `shared`: rules used by both the app and the server: time, gaps, repeats, vow counts, reminders
 - `src/data`: on-device storage, undo and sync; every change goes through `change` in `store.ts`
-- `src/hodie`, `src/pages`: the screens
+- `shared/parse.ts`: reads a quick-add line; its phrases are listed in `tests/parse.test.ts`
+- `src/today`, `src/pages`: the screens; `src/cards`: what opens over them; `src/ui`: the frame, quick add and search
 - `worker`: the Cloudflare server. One private database holds synced records, passkeys and devices
 
 Sync keeps the latest change to each record. Repeated blocks are worked out from their cycle, and only one-off changes to them are saved.

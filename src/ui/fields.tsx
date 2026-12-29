@@ -1,18 +1,8 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { gaps, type Slot, WHOLE_DAY } from '../../shared/layout'
 import { formatLength, formatTime, SNAP } from '../../shared/time'
 
-export function Panel(p: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <section className="panel" aria-label={p.title}>
-      <div className="panel-head">
-        <h2>{p.title}</h2>
-        <button type="button" onClick={p.onClose}>Close</button>
-      </div>
-      {p.children}
-    </section>
-  )
-}
+export { Panel } from './Panel'
 
 /** Text that saves when you leave it, including by closing the panel or the app. */
 export function SavedText(p: {
@@ -23,6 +13,8 @@ export function SavedText(p: {
   required?: boolean
   placeholder?: string
   hideLabel?: boolean
+  focus?: boolean
+  onEnter?: () => void
 }) {
   const [text, setText] = useState(p.value)
   const focused = useRef(false)
@@ -48,6 +40,7 @@ export function SavedText(p: {
     value: text,
     placeholder: p.placeholder,
     autoComplete: 'off',
+    autoFocus: p.focus,
     'aria-label': p.hideLabel ? p.label : undefined,
     onFocus: () => (focused.current = true),
     onBlur: () => {
@@ -67,6 +60,7 @@ export function SavedText(p: {
         if (e.key !== 'Enter') return
         e.preventDefault()
         commit()
+        p.onEnter?.()
       }}
     />
   )
@@ -128,6 +122,33 @@ export const LengthChoice = (p: { label?: string; value: number; onChange: (v: n
   />
 )
 
+const COMMON = [15, 30, 45, 60, 90, 120]
+/** Common lengths are one tap; the menu holds the rest, up to what fits. */
+export function LengthField(p: { label?: string; value: number; most?: number; onChange: (v: number) => void }) {
+  const most = p.most ?? LENGTHS.at(-1)!
+  const all = LENGTHS.filter((l) => l <= most || l === p.value)
+  const label = p.label ?? 'Length'
+  return (
+    <div className="field" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="chips">
+        {COMMON.filter((l) => l <= most).map((l) => (
+          <button key={l} type="button" aria-pressed={p.value === l} onClick={() => p.onChange(l)}>{formatLength(l)}</button>
+        ))}
+        <select
+          aria-label={`Other ${label.toLowerCase()}`}
+          data-on={COMMON.includes(p.value) ? undefined : ''}
+          value={COMMON.includes(p.value) ? '' : p.value}
+          onChange={(e) => p.onChange(Number(e.target.value))}
+        >
+          {COMMON.includes(p.value) && <option value="" disabled>Other</option>}
+          {all.filter((l) => !COMMON.includes(l)).map((l) => <option key={l} value={l}>{formatLength(l)}</option>)}
+        </select>
+      </div>
+    </div>
+  )
+}
+
 /** Start and length, offering only what fits around the other blocks. */
 export function TimeFields(p: { others: Slot[]; slot: Slot; onChange: (s: Partial<Slot>) => void }) {
   const open = gaps(p.others, WHOLE_DAY)
@@ -135,23 +156,16 @@ export function TimeFields(p: { others: Slot[]; slot: Slot; onChange: (s: Partia
   for (const g of open)
     for (let m = g.from; m + p.slot.lengthMin <= g.to; m += SNAP) starts.push(m)
   const until = open.find((g) => g.from <= p.slot.startMin && p.slot.startMin < g.to)?.to ?? 0
-  const lengths: number[] = []
-  for (let l = SNAP; p.slot.startMin + l <= until; l += SNAP) lengths.push(l)
   return (
-    <div className="pair">
+    <>
       <Choice
         label="Starts"
         value={p.slot.startMin}
         options={starts.map((m) => ({ value: m, label: formatTime(m) }))}
         onChange={(startMin) => p.onChange({ startMin })}
       />
-      <Choice
-        label="Length"
-        value={p.slot.lengthMin}
-        options={lengths.map((l) => ({ value: l, label: formatLength(l) }))}
-        onChange={(lengthMin) => p.onChange({ lengthMin })}
-      />
-    </div>
+      <LengthField value={p.slot.lengthMin} most={until - p.slot.startMin} onChange={(lengthMin) => p.onChange({ lengthMin })} />
+    </>
   )
 }
 
@@ -162,7 +176,7 @@ export function InkField(p: { name: string; ink: boolean; onChange: (ink: boolea
       {[false, true].map((ink) => (
         <label key={String(ink)}>
           <input type="radio" name={p.name} checked={p.ink === ink} onChange={() => p.onChange(ink)} />
-          <span>{ink ? 'Ink: fixed' : 'Pencil: may move'}</span>
+          <span>{ink ? 'Fixed' : 'Flexible'}</span>
         </label>
       ))}
     </fieldset>

@@ -127,3 +127,28 @@ export const applyFromNow = (id: string, removed: boolean) => {
   })
 }
 
+/** Ticking a to-do also finishes its block for the day, so its hours still count. */
+export const setActivityDone = (a: Activity, done: boolean, date: string) =>
+  change(`${done ? 'Finished' : 'Reopened'} ${a.title}`, null, async (tx) => {
+    const block = done ? (await blocksOn(date)).find((b) => b.activityId === a.id && !b.done) : undefined
+    if (block) await patchBlock(tx, block, { done })
+    await tx.patch('activities', a.id, { doneAt: done ? Date.now() : null })
+  })
+
+/** Repeats run until they are stopped, so their end is simply far away. */
+const FOREVER = '2099-12-31'
+
+/** One repeating block is a cycle with a single line in it, so holidays and one-off changes just work. */
+export const addRepeat = (fields: BlockFields, weeks: number, days: number[]) =>
+  change(`Added ${fields.label}, repeating`, fields.date, async (tx) => {
+    const clash = (await blocksOn(fields.date)).find((b) => overlaps(b, fields))
+    if (clash) throw new Error(`${clash.label} is already there on the first day.`)
+    const { startMin, lengthMin, label, ink, activityId } = fields
+    await tx.add('cycles', {
+      name: label, weeks, startDate: fields.date, endDate: FOREVER, templates: {},
+      items: days.map((weekday) => ({
+        id: crypto.randomUUID(), startMin, lengthMin, label, ink, activityId,
+        week: 0, weekday, from: null, until: null,
+      })),
+    })
+  })

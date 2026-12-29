@@ -1,0 +1,204 @@
+import type { Tab } from './records'
+import { addDays, DAY_END, DAY_START, mondayOf, SNAP, weekday } from './time'
+
+export interface Repeat {
+  /** Every how many weeks, one to four. */
+  weeks: number
+  /** Monday is 0. Null means the weekday of the date itself. */
+  days: number[] | null
+}
+export type Part = 'date' | 'time' | 'length' | 'list' | 'repeat'
+export interface Parsed {
+  title: string
+  date: string | null
+  startMin: number | null
+  lengthMin: number | null
+  tabId: string | null
+  repeat: Repeat | null
+}
+interface Context {
+  today: string
+  tabs: Tab[]
+  /** Parts someone has switched off, whose words belong to the title after all. */
+  ignore?: ReadonlySet<Part>
+}
+
+const DAY = 'mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?'
+const MONTH =
+  'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
+const CLOCK = '(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*([ap]m)?'
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const dayIndex = (word: string) => DAYS.indexOf(word.slice(0, 3).toLowerCase())
+/** Stands where understood words were, so later rules can see what sat beside them. */
+const TAKEN = '\u0000'
+
+const whole = (source: string) => new RegExp(`(?<![\\w.:/#-])(?:${source})(?![\\w:/'’%-]|\\.\\d)`, 'i')
+
+/** Minutes of the Fasti day, where 1am is late the same night. */
+function minuteOf(hour: number, minute: number, half: string | undefined): number | null {
+  if (hour > (half ? 12 : 24) || (half && hour === 0)) return null
+  let h = hour
+  if (half) h = (hour % 12) + (half.toLowerCase() === 'pm' ? 12 : 0)
+  const total = Math.round((h * 60 + minute) / SNAP) * SNAP
+  return total < DAY_START ? total + 1440 : Math.min(total, DAY_END - SNAP)
+}
+/** With no am or pm, 1 to 6 means the afternoon, unless written like 06:30. */
+const guess = (digits: string) => {
+  const h = Number(digits)
+  return h >= 1 && h <= 6 && digits.length === 1 ? 'pm' : undefined
+}
+
+function realDate(y: number, m: number, d: number): string | null {
+  const at = new Date(Date.UTC(y, m - 1, d))
+  return at.getUTCMonth() === m - 1 && at.getUTCDate() === d ? at.toISOString().slice(0, 10) : null
+}
+
+/** The first date on or after `from` that falls on one of the weekdays. */
+export function firstOn(days: number[], from: string): string {
+  for (let i = 0; i < 7; i++) if (days.includes(weekday(addDays(from, i)))) return addDays(from, i)
+  return from
+}
+
+/**
+ * Reads a line such as "lecture tue 10am 2h every 2 weeks". Only clear phrases count, and
+ * everything else stays in the title. Nothing leaves the device.
+ */
+export function parse(text: string, { today, tabs, ignore }: Context): Parsed {
+  const out: Parsed = { title: '', date: null, startMin: null, lengthMin: null, tabId: null, repeat: null }
+  let rest = text
+  /** Tries one phrase, and removes its words if it means something. */
+  const take = (part: Part, source: string, read: (m: RegExpExecArray) => boolean) => {
+    if (ignore?.has(part)) return false
+    const m = whole(source).exec(rest)
+    if (!m || !read(m)) return false
+    rest = `${rest.slice(0, m.index)}${TAKEN}${rest.slice(m.index + m[0].length)}`
+    return true
+  }
+  const first = (...tries: (() => boolean)[]) => void tries.some((t) => t())
+
+  // Lists: #culture, or the start of a name.
+  if (!ignore?.has('list')) {
+    const m = /(?<!\S)#([\p{L}\d-]+)/u.exec(rest)
+    const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\d]/gu, '')
+    const tab = m && tabs.find((t) => plain(t.name).startsWith(plain(m[1])))
+    if (m && tab) {
+      out.tabId = tab.id
+      rest = `${rest.slice(0, m.index)}${TAKEN}${rest.slice(m.index + m[0].length)}`
+    }
+  }
+
+  const repeat = (weeks: number, days: number[] | null) => {
+    out.repeat = { weeks, days }
+    return true
+  }
+  const nth = '(other|second|2nd|[1-4])'
+  first(
+    () => take('repeat', 'every\\s*day|daily', () => repeat(1, [0, 1, 2, 3, 4, 5, 6])),
+    () => take('repeat', '(?:every\\s+)?weekdays?', () => repeat(1, [0, 1, 2, 3, 4])),
+    () => take('repeat', 'fortnightly|every\\s+fortnight', () => repeat(2, null)),
+    () => take('repeat', `every\\s+(?:${nth}\\s+)?weeks?(?:\\s+on\\s+(${DAY})s?)?`, (m) =>
+      repeat(m[1] ? Number(m[1]) || 2 : 1, m[2] ? [dayIndex(m[2])] : null)),
+    () => take('repeat', `every\\s+(?:(other|second|2nd)\\s+)?((?:${DAY})(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${DAY}))*)s?`, (m) =>
+      repeat(m[1] ? 2 : 1, [...new Set(m[2].match(new RegExp(DAY, 'gi'))!.map(dayIndex))].sort())),
+    () => take('repeat', 'weekly', () => repeat(1, null)),
+  )
+
+  const setLength = (minutes: number) => {
+    if (!(minutes > 0) || minutes > DAY_END - DAY_START) return false
+    out.lengthMin = Math.max(SNAP, Math.round(minutes / SNAP) * SNAP)
+    return true
+  }
+  // "6-7pm" gives a start and a length together.
+  const ranged = take('time', `(?:from\\s+)?${CLOCK}\\s*(?:-|–|to|until|till)\\s*${CLOCK}`, (m) => {
+    const [, h1, m1, half1, h2, m2, half2] = m
+    if (!half1 && !half2 && !(m1 && m2) && !(m1 && m[0].includes('-'))) return false
+    const end = minuteOf(Number(h2), Number(m2 ?? 0), half2 ?? (half1 ? undefined : guess(h2)))
+    const start = minuteOf(Number(h1), Number(m1 ?? 0), half1 ?? half2 ?? guess(h1))
+    if (start === null || end === null) return false
+    let from = start
+    let to = end
+    if (!half1 && half2 && from >= to) from -= 720
+    if (!half2) while (to <= from) to += 720
+    if (from < DAY_START || to <= from || to > DAY_END) return false
+    out.startMin = from
+    return setLength(to - from)
+  })
+
+  if (!ranged || !out.lengthMin)
+    first(
+      () => take('length', '(?:for\\s+)?half\\s+an\\s+hour', () => setLength(30)),
+      () => take('length', '(?:for\\s+)?an\\s+hour(?:\\s+and\\s+a\\s+half)?', (m) => setLength(/half/i.test(m[0]) ? 90 : 60)),
+      () => take('length', '(?:for\\s+)?(\\d+)\\s*h(?:rs?|ours?)?\\s*(\\d{1,2})\\s*m(?:ins?|inutes?)?', (m) =>
+        setLength(Number(m[1]) * 60 + Number(m[2]))),
+      () => take('length', '(?:for\\s+)?(\\d+)h(\\d{2})', (m) => setLength(Number(m[1]) * 60 + Number(m[2]))),
+      () => take('length', '(?:for\\s+)?(\\d+(?:\\.\\d+)?)\\s*(?:h|hrs?|hours?)', (m) => setLength(Number(m[1]) * 60)),
+      () => take('length', '(?:for\\s+)?(\\d+)\\s*(?:m|mins?|minutes?)', (m) => setLength(Number(m[1]))),
+    )
+
+  const setStart = (minute: number | null) => {
+    if (minute === null) return false
+    out.startMin = minute
+    return true
+  }
+  if (!ranged)
+    first(
+      () => take('time', '(?:at\\s+)?(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*([ap]m)', (m) =>
+        setStart(minuteOf(Number(m[1]), Number(m[2] ?? 0), m[3]))),
+      () => take('time', '(?:at\\s+)?(\\d{1,2}):([0-5]\\d)', (m) =>
+        setStart(minuteOf(Number(m[1]), Number(m[2]), guess(m[1])))),
+      () => take('time', '(?:at\\s+)?(noon|midday|midnight)', (m) => setStart(/midnight/i.test(m[1]) ? 1440 : 720)),
+      // "at 6" counts only where a time would end, so "look at 3 flats" stays a title.
+      () => take('time', `at\\s+(\\d{1,2})(?=\\s*(?:$|${TAKEN}|(?:for|on|today|tonight|tomorrow|next|${DAY})\\b))`, (m) =>
+        setStart(minuteOf(Number(m[1]), 0, guess(m[1])))),
+    )
+
+  const setDate = (date: string | null) => {
+    if (!date) return false
+    out.date = date
+    return true
+  }
+  const dayMonth = (d: string, m: number, y?: string) => {
+    if (y) return setDate(realDate(Number(y.length === 2 ? `20${y}` : y), m, Number(d)))
+    const year = Number(today.slice(0, 4))
+    const date = realDate(year, m, Number(d))
+    return setDate(date && date < today ? realDate(year + 1, m, Number(d)) : date)
+  }
+  const month = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1
+  const by = '(?:(?:on|by|due|for)\\s+)?'
+  first(
+    () => take('date', `${by}(\\d{4})-(\\d{2})-(\\d{2})`, (m) => setDate(realDate(+m[1], +m[2], +m[3]))),
+    () => take('date', `${by}(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH})(?:\\s+(20\\d{2}))?`, (m) => dayMonth(m[1], month(m[2]), m[3])),
+    () => take('date', `${by}(${MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(20\\d{2}))?`, (m) => dayMonth(m[2], month(m[1]), m[3])),
+    () => take('date', `${by}(\\d{1,2})/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?`, (m) =>
+      !/^(1\/[234]|3\/4|24\/7)$/.test(m[0]) && Number(m[2]) <= 12 && dayMonth(m[1], Number(m[2]), m[3])),
+    () => take('date', `${by}(?:today|tonight)`, () => setDate(today)),
+    () => take('date', `${by}(?:tomorrow|tmrw|tmr)`, () => setDate(addDays(today, 1))),
+    () => take('date', 'yesterday', () => setDate(addDays(today, -1))),
+    () => take('date', 'in\\s+(\\d{1,2})\\s+(day|week)s?', (m) =>
+      setDate(addDays(today, Number(m[1]) * (/week/i.test(m[2]) ? 7 : 1)))),
+    () => take('date', `${by}next\\s+week`, () => setDate(addDays(mondayOf(today), 7))),
+    () => take('date', `${by}(?:this|the)\\s+weekend`, () => setDate(firstOn([5], today))),
+    () => take('date', `(on\\s+|by\\s+|due\\s+|this\\s+|next\\s+)?(${DAY})`, (m) => {
+      const word = m[2].toLowerCase()
+      const before = rest.slice(0, m.index).trimEnd()
+      const after = rest.slice(m.index + m[0].length).trimStart()
+      // "sun" and "sat" are also ordinary words, so they need a sign that a day is meant.
+      const sure = m[1] || !['sun', 'sat', 'wed'].includes(word) ||
+        after === '' || after.startsWith(TAKEN) || before.endsWith(TAKEN)
+      if (!sure) return false
+      const n = dayIndex(word)
+      return setDate(/next/i.test(m[1] ?? '') ? addDays(mondayOf(today), 7 + n) : firstOn([n], addDays(today, 1)))
+    }),
+  )
+
+  out.title = rest.replaceAll(TAKEN, ' ').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '')
+  return out
+}
+
+/** The day something lands on when only its time was given. */
+export function dayFor(p: Pick<Parsed, 'date' | 'startMin' | 'repeat'>, today: string, minute: number): string | null {
+  if (p.startMin === null) return p.date
+  const from = p.date ?? (p.startMin < minute ? addDays(today, 1) : today)
+  return p.repeat?.days ? firstOn(p.repeat.days, from) : from
+}
