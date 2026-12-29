@@ -1,23 +1,26 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Cycle, CycleItem, PlanItem, Template } from '../../shared/records'
-import { addDays, DAY_END, DAY_NAMES, DAY_START, formatLength, formatTime, mondayOf, shortDate, SNAP } from '../../shared/time'
-import { cycleWeek, isPattern, seriesOf } from '../../shared/ordo'
-import { stopRepeat } from '../data/blocks'
+import { addDays, DAY_END, DAY_NAMES, formatLength, formatTime, mondayOf, SNAP } from '../../shared/time'
+import { cycleWeek, FOREVER, isPattern, seriesOf } from '../../shared/ordo'
+import { applyTemplate, editSeries, type SeriesFields, stopRepeat } from '../data/blocks'
 import { change } from '../data/store'
 import { useApp, useRows } from '../ui/app'
-import { AddLine, Choice, DeleteButton, InkField, LengthField, Panel, SavedText } from '../ui/fields'
+import { AddLine, DeleteButton, InkField, Panel, SavedText } from '../ui/fields'
 import { Icon } from '../ui/Icon'
-import { repeatLabel } from '../ui/repeats'
 import { Bar } from '../ui/Shell'
-import { overlaps } from '../../shared/layout'
+import { DayBox, LengthBox, RepeatBox, TimeBox } from '../ui/typed'
+import { endOf, nearestFit, overlaps } from '../../shared/layout'
 
 const id = () => crypto.randomUUID()
-const STARTS = Array.from({ length: (DAY_END - DAY_START) / SNAP }, (_, i) => DAY_START + i * SNAP)
 
 type Fields = Omit<PlanItem, 'id' | 'activityId'>
 /** Adds a line to a plan, or changes one. */
 function ItemForm(p: { item?: PlanItem; ink: boolean; taken: PlanItem[]; onSave: (i: Fields) => void; onRemove?: () => void; onClose: () => void }) {
-  const [item, setItem] = useState<Fields>(() => p.item ?? { label: '', startMin: 9 * 60, lengthMin: 60, ink: p.ink })
+  const [item, setItem] = useState<Fields>(() => p.item ?? {
+    label: '', lengthMin: SNAP, ink: p.ink,
+    // Carries on from what is already there.
+    startMin: nearestFit(p.taken, Math.max(9 * 60, ...p.taken.map(endOf)), SNAP) ?? 9 * 60,
+  })
   const clash = p.taken.find((t) => t.id !== p.item?.id && overlaps(t, item))
   const late = item.startMin + item.lengthMin > DAY_END
   return (
@@ -35,8 +38,10 @@ function ItemForm(p: { item?: PlanItem; ink: boolean; taken: PlanItem[]; onSave:
           Label
           <input autoFocus required maxLength={120} autoComplete="off" value={item.label} onChange={(e) => setItem({ ...item, label: e.target.value })} />
         </label>
-        <Choice label="Starts" value={item.startMin} options={STARTS.map((m) => ({ value: m, label: formatTime(m) }))} onChange={(startMin) => setItem({ ...item, startMin })} />
-        <LengthField value={item.lengthMin} onChange={(lengthMin) => setItem({ ...item, lengthMin })} />
+        <div className="pair">
+          <TimeBox live value={item.startMin} onChange={(startMin) => setItem((i) => ({ ...i, startMin }))} />
+          <LengthBox live value={item.lengthMin} onChange={(lengthMin) => setItem((i) => ({ ...i, lengthMin }))} />
+        </div>
         <InkField name="plan-ink" ink={item.ink} onChange={(ink) => setItem({ ...item, ink })} />
         {clash && <p role="alert">{clash.label} is already there.</p>}
         {late && <p role="alert">That runs past the end of the day, 5am.</p>}
@@ -87,20 +92,15 @@ function CycleCard({ cycle: c, templates }: { cycle: Cycle; templates: Template[
   const week = Math.min(chosen, c.weeks - 1)
   const save = (fields: Partial<Cycle>) =>
     void run(change(`Changed ${fields.name ?? c.name}`, null, (tx) => tx.patch('cycles', c.id, fields)))
-  // Lines ended by an "all from now" change stay on record for past days but are not listed.
+  // Lines ended by a lasting change stay on record for past days but are not listed.
   const current = c.items.filter((i) => i.until === null || i.until >= now.date)
   return (
     <section className="box" aria-label={c.name}>
       <div className="grid-form">
         <SavedText label="Name" value={c.name} required onSave={(name) => save({ name })} />
-        <Choice
-          label="Repeats every"
-          value={c.weeks}
-          options={[1, 2, 3, 4].map((n) => ({ value: n, label: n === 1 ? 'week' : `${n} weeks` }))}
-          onChange={(weeks) => save({ weeks })}
-        />
-        <label>Starts<input type="date" value={c.startDate} max={c.endDate} onChange={(e) => e.target.value && save({ startDate: e.target.value })} /></label>
-        <label>Ends<input type="date" value={c.endDate} min={c.startDate} max="2099-12-30" onChange={(e) => e.target.value && save({ endDate: e.target.value })} /></label>
+        <RepeatBox hint="such as every 2 weeks" value={{ weeks: c.weeks, days: null }} onChange={(r) => r && save({ weeks: r.weeks })} />
+        <DayBox past label="Starts" value={c.startDate} onChange={(d) => d && d <= c.endDate && save({ startDate: d })} />
+        <DayBox label="Ends" value={c.endDate} onChange={(d) => d && d >= c.startDate && d < FOREVER && save({ endDate: d })} />
       </div>
       {c.weeks > 1 && (
         <div className="chips" role="group" aria-label="Week">
@@ -154,9 +154,49 @@ function CycleCard({ cycle: c, templates }: { cycle: Cycle; templates: Template[
   )
 }
 
-/** Blocks set to repeat on their own, one line each. */
-function Singles({ cycles }: { cycles: Cycle[] }) {
+/** One repeat, changed where it stands: its time, its length, and the days it falls on. From today on. */
+function Series({ cycle, lines }: { cycle: Cycle; lines: CycleItem[] }) {
   const { run, now } = useApp()
+  const [first] = lines
+  const days = lines.map((l) => l.weekday).sort((a, b) => a - b)
+  const latest = useRef({ cycle, lines })
+  latest.current = { cycle, lines }
+  const queue = useRef(Promise.resolve())
+  // Each change replaces the repeat from today on, so a quick second one waits to see the first.
+  const save = (fields: Partial<SeriesFields>) => {
+    queue.current = queue.current.then(async () => {
+      const { cycle: c, lines: l } = latest.current
+      const { startMin, lengthMin, until } = l[0]
+      const saved = await run(editSeries(c, l, { startMin, lengthMin, until, weeks: c.weeks, days: l.map((x) => x.weekday).sort(), ...fields }, now.date))
+      for (let i = 0; saved && i < 50 && latest.current.cycle.id === c.id; i++) await new Promise((ok) => setTimeout(ok, 20))
+    })
+  }
+  return (
+    <li className="series" aria-label={first.label}>
+      <b data-ink={first.ink ? '' : undefined}>{first.label}</b>
+      <div className="weekdays" role="group" aria-label={`Days of ${first.label}`}>
+        {DAY_NAMES.map((name, d) => (
+          <button
+            key={name} type="button" aria-label={name} aria-pressed={days.includes(d)} disabled={days.length === 1 && days[0] === d}
+            onClick={() => save({ days: days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b) })}
+          >{name[0]}</button>
+        ))}
+      </div>
+      <TimeBox label={`Start of ${first.label}`} hideLabel value={first.startMin} onChange={(startMin) => save({ startMin, lengthMin: Math.min(first.lengthMin, DAY_END - startMin) })} />
+      <LengthBox label={`Length of ${first.label}`} hideLabel value={first.lengthMin} onChange={(l) => save({ lengthMin: Math.min(l, DAY_END - first.startMin) })} />
+      <RepeatBox
+        label={`How often ${first.label} repeats`} hideLabel hint="such as every 2 weeks" value={{ weeks: cycle.weeks, days: null }}
+        onChange={(r) => (r ? save({ weeks: r.weeks, days: r.days ?? days }) : void run(stopRepeat(cycle, lines, now.date)))}
+      />
+      <DayBox label={`Last day of ${first.label}`} hideLabel optional placeholder="No end" value={first.until} onChange={(until) => save({ until })} />
+      <button type="button" className="icon-button" aria-label={`Stop ${first.label}`} title="Stop repeating" onClick={() => void run(stopRepeat(cycle, lines, now.date))}><Icon name="trash" /></button>
+    </li>
+  )
+}
+
+/** Blocks set to repeat on their own, by time of day. */
+function Repeating({ cycles }: { cycles: Cycle[] }) {
+  const { now, add } = useApp()
   const rows = cycles.flatMap((cycle) => {
     const live = cycle.items.filter((i) => i.until === null || i.until >= now.date)
     const seen = new Set<string>()
@@ -166,63 +206,88 @@ function Singles({ cycles }: { cycles: Cycle[] }) {
       for (const l of lines) seen.add(l.id)
       return [{ cycle, lines }]
     })
-  })
-  if (!rows.length) return <p className="key">Any block can repeat: open it and choose Repeat.</p>
+  }).sort((a, b) => a.lines[0].startMin - b.lines[0].startMin || a.lines[0].label.localeCompare(b.lines[0].label))
+  // Named by what it is, so the box being typed in stays put when a change replaces the repeat.
+  const seen = new Map<string, number>()
+  const keyOf = (name: string) => {
+    seen.set(name, (seen.get(name) ?? 0) + 1)
+    return `${name} ${seen.get(name)}`
+  }
   return (
-    <ul className="lines box">
-      {rows.map(({ cycle, lines: [first, ...rest] }) => (
-        <li key={first.id}>
-          <span>
-            {first.label}{' '}
-            <small>
-              {repeatLabel({ weeks: cycle.weeks, days: [first, ...rest].map((l) => l.weekday).sort((a, b) => a - b) })} at {formatTime(first.startMin)}
-              {first.until && `, until ${shortDate(first.until)}`}
-            </small>
-          </span>
-          <button type="button" aria-label={`Stop ${first.label}`} onClick={() => void run(stopRepeat(cycle, [first, ...rest], now.date))}>Stop</button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {rows.length > 0 && (
+        <ul className="all-series box">
+          <li className="series head" aria-hidden="true"><span>What</span><span>Days</span><span>Starts</span><span>Length</span><span>How often</span><span>Until</span><span /></li>
+          {rows.map((r) => <Series key={keyOf(r.lines[0].label)} {...r} />)}
+        </ul>
+      )}
+      {!rows.length && <p className="empty">Nothing repeats yet.</p>}
+      <button type="button" className="add-row" onClick={() => add({ repeat: true })}><Icon name="add" />Add a repeating block</button>
+    </>
   )
 }
 
 function TemplateCard({ template: t }: { template: Template }) {
-  const { run } = useApp()
+  const { run, now, goDay } = useApp()
+  const [date, setDate] = useState<string>(addDays(now.date, 1))
   const save = (fields: Partial<Template>) =>
     void run(change(`Changed ${fields.name ?? t.name}`, null, (tx) => tx.patch('templates', t.id, fields)))
+  const total = t.items.reduce((n, i) => n + i.lengthMin, 0)
   return (
-    <section className="box" aria-label={t.name}>
-      <SavedText label="Day template" value={t.name} required onSave={(name) => save({ name })} />
+    <section className="box template" aria-label={t.name}>
+      <SavedText label="Name" hideLabel value={t.name} required onSave={(name) => save({ name })} />
+      {total > 0 && <p className="key">{t.items.length} {t.items.length === 1 ? 'block' : 'blocks'}, {formatLength(total)}</p>}
       <Items name={t.name} ink={false} items={t.items} onChange={(items, added) => save({ items: added ? [...items, added] : items })} />
+      <div className="use">
+        <DayBox live label="Use on" value={date} onChange={(d) => d && setDate(d)} />
+        <button
+          type="button" className="primary" disabled={!t.items.length}
+          onClick={() => void run(applyTemplate(t.name, t.items, date), { label: 'Show', run: () => goDay(date) })}
+        >Use</button>
+      </div>
       <DeleteButton what="template" onDelete={() => void run(change(`Deleted ${t.name}`, null, (tx) => tx.remove('templates', t.id)))} />
     </section>
   )
 }
 
-export function Patterns() {
+const TABS = [['', 'Repeating'], ['days', 'Day templates'], ['semester', 'Semester']] as const
+
+export function Patterns({ view }: { view: string }) {
   const { run, now } = useApp()
-  const cycles = useRows('cycles') ?? []
-  const templates = useRows('templates') ?? []
+  const cycles = useRows('cycles')
+  const templates = useRows('templates')
+  if (!cycles || !templates) return null
+  const tab = TABS.find(([id]) => id === view)?.[0] ?? ''
   return (
     <>
-      <Bar title="Repeats" />
-      <main className="page">
-        <h2>Repeating blocks</h2>
-        <Singles cycles={cycles.filter((c) => !isPattern(c))} />
-        <h2>Semester patterns</h2>
-        {cycles.filter(isPattern).map((c) => <CycleCard key={c.id} cycle={c} templates={templates} />)}
-        <AddLine
-          label="Name a new pattern, such as Semester 1"
-          onAdd={(name) =>
-            void run(change(`Added ${name}`, null, (tx) =>
-              tx.add('cycles', { name, weeks: 1, startDate: mondayOf(now.date), endDate: addDays(mondayOf(now.date), 7 * 13 - 1), items: [], templates: {} })))}
-        />
-        <h2>Day templates</h2>
-        {templates.map((t) => <TemplateCard key={t.id} template={t} />)}
-        <AddLine
-          label="Name a new day template"
-          onAdd={(name) => void run(change(`Added ${name}`, null, (tx) => tx.add('templates', { name, items: [] })))}
-        />
+      <Bar title="Repeats">
+        <nav className="filter" aria-label="Kinds of repeat">
+          {TABS.map(([id, name]) => <a key={id} href={`#patterns${id && `/${id}`}`} aria-current={tab === id ? 'page' : undefined}>{name}</a>)}
+        </nav>
+      </Bar>
+      <main className="page patterns">
+        {tab === '' && <Repeating cycles={cycles.filter((c) => !isPattern(c))} />}
+        {tab === 'days' && (
+          <>
+            <div className="templates">{templates.map((t) => <TemplateCard key={t.id} template={t} />)}</div>
+            {!templates.length && <p className="empty">A template is a whole day laid out once, ready to use on any date.</p>}
+            <AddLine
+              label="Name a new day template"
+              onAdd={(name) => void run(change(`Added ${name}`, null, (tx) => tx.add('templates', { name, items: [] })))}
+            />
+          </>
+        )}
+        {tab === 'semester' && (
+          <>
+            {cycles.filter(isPattern).map((c) => <CycleCard key={c.id} cycle={c} templates={templates} />)}
+            <AddLine
+              label="Name a new pattern, such as Semester 1"
+              onAdd={(name) =>
+                void run(change(`Added ${name}`, null, (tx) =>
+                  tx.add('cycles', { name, weeks: 1, startDate: mondayOf(now.date), endDate: addDays(mondayOf(now.date), 7 * 13 - 1), items: [], templates: {} })))}
+            />
+          </>
+        )}
       </main>
     </>
   )

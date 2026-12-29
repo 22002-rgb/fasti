@@ -2,7 +2,7 @@ import { type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, us
 import { endOf, gaps, type Range, type Slot } from '../../shared/layout'
 import type { Block } from '../../shared/records'
 import { formatDate, formatLength, formatTime, SNAP } from '../../shared/time'
-import { justDismissed } from '../ui/Panel'
+import { justDismissed, WIDE } from '../ui/Panel'
 import { Tick } from '../cards/ActivityCard'
 import type { Draft } from '../ui/app'
 import { Icon } from '../ui/Icon'
@@ -35,7 +35,7 @@ export function Timeline(p: Props) {
   const focus = p.draft?.startMin ?? chosen?.startMin
   const focusKey = p.draft ? 'draft' : p.selectedId
   useLayoutEffect(() => {
-    if (focus === undefined || !window.matchMedia('(max-width: 899px)').matches) return
+    if (focus === undefined || !window.matchMedia(WIDE).matches) return
     const y = p.timeline.current!.getBoundingClientRect().top + (focus - range.from) * pxPerMin
     // At once, not gliding: a scroll still running would cancel a drag begun straight after.
     const top = (document.querySelector('.bar')?.clientHeight ?? 0) + 24
@@ -92,7 +92,7 @@ function Lane(p: Props & { column: Column }) {
       : [{ ...gap, gap }]
   })
 
-  /** With a mouse, dragging across open time draws the block to add. A press alone gives an hour. */
+  /** With a mouse, dragging across open time draws the block to add. A press alone gives 15 minutes. */
   const draw = (e: PointerEvent<HTMLElement>, gap: Range) => {
     drew.current = false
     if (e.pointerType !== 'mouse' || e.button !== 0) return
@@ -137,7 +137,7 @@ function Lane(p: Props & { column: Column }) {
     const offset = e.detail === 0 ? 0 : e.clientY - e.currentTarget.getBoundingClientRect().top
     const at = part.from + Math.floor(offset / pxPerMin / SNAP) * SNAP
     const startMin = Math.min(Math.max(at, part.from), part.to - SNAP)
-    p.onPick(date, { startMin, lengthMin: Math.min(60, gap.to - startMin) }, gap)
+    p.onPick(date, { startMin, lengthMin: SNAP }, gap)
   }
 
   return (
@@ -168,8 +168,9 @@ function Lane(p: Props & { column: Column }) {
         {landing && <div className="landing" style={place(landing)} />}
         {blocks.map((b) => {
           const dragged = drag?.id === b.id ? drag : null
-          const slot = dragged?.shown ?? b
-          const told = dragged?.landing ?? (dragged ? dragged.shown : b)
+          const giving = drag?.date === date ? drag.moved.find((m) => m.id === b.id) : undefined
+          const slot = dragged?.shown ?? giving ?? b
+          const told = dragged?.landing ?? slot
           const faded = !b.done && (past || (now !== null && endOf(b) <= now))
           const size = slot.lengthMin <= 15 ? 'tiny' : slot.lengthMin < 45 ? 'short' : 'full'
           return (
@@ -190,14 +191,14 @@ function Lane(p: Props & { column: Column }) {
                 className="body"
                 onPointerDown={(e) => begin(e, b, 'move')}
                 onClick={() => !suppressClick.current && p.onOpen(b)}
-                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${typeof b.remind === 'number' ? ', reminder on' : ''}. Edit`}
+                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${(b.remind ?? -1) >= 0 ? ', reminder on' : ''}. Edit`}
               >
                 <span className="label">{b.label}</span>
                 <span className="when">
                   {dragged?.noRoom
                     ? 'No room'
                     : `${formatTime(told.startMin)} · ${formatLength(told.lengthMin)}`}
-                  {typeof b.remind === 'number' && <Icon name="bell" />}
+                  {(b.remind ?? -1) >= 0 && <Icon name="bell" />}
                 </span>
               </button>
               <Tick label={b.label} done={b.done} onToggle={() => p.onToggleDone(b)} />

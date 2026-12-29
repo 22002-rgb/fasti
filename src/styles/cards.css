@@ -49,14 +49,6 @@
   background: #fff;
   border-color: var(--edge);
 }
-.past-self {
-  margin: 0 !important;
-  padding-left: 0.75rem;
-  border-left: 2px solid var(--oxblood);
-}
-.past-self small {
-  display: block;
-}
 .more {
   padding-top: 0.2rem;
   border-top: 1px solid var(--stone);
@@ -107,7 +99,7 @@
 }
 
 /* Quick add */
-.panel .quick-add input {
+.panel .quick-add .line {
   min-height: 46px;
   padding: 0 2.6rem 0 0.3rem;
   font-size: 1.1875rem;
@@ -115,45 +107,11 @@
   border: 0;
   outline: 0;
 }
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.4rem 0 0.8rem;
-}
-.panel select.pill {
-  appearance: none;
-  field-sizing: content;
-  width: auto;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 0 0.75rem;
-  color: var(--quiet);
-  font-size: var(--small);
-  background: none;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  cursor: pointer;
-}
-.panel select.pill[data-on] {
-  color: var(--oxblood);
-  font-weight: 600;
-  background: var(--blush);
-  border-color: transparent;
-}
-.panel .pill:focus-visible {
-  outline: 2px solid var(--oxblood);
-}
-.pill option {
-  color: var(--ink);
-  font-weight: 400;
-}
 .quick-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: 0.8rem;
 }
 .quick-foot p {
   margin: 0;
@@ -163,6 +121,125 @@
 .quick-foot [data-problem] {
   color: var(--oxblood);
   font-weight: 550;
+}
+
+.given {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 0.6rem;
+}
+.panel .given .typed,
+.panel .trio .typed {
+  padding: 0 0.55rem;
+  font-size: 0.875rem;
+}
+.quick-add {
+  display: grid;
+  gap: 1rem;
+}
+.quick-add > .line {
+  margin-bottom: -0.4rem;
+}
+.pad {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem 0.4rem;
+  background: #fff;
+  border: 1px solid var(--stone);
+  border-radius: var(--radius);
+}
+.pad:focus-within {
+  border-color: var(--edge);
+}
+.pad:has(textarea:focus-visible) {
+  border-color: var(--oxblood);
+}
+.panel .pad textarea {
+  field-sizing: content;
+  min-height: 3.2em;
+  max-height: 40dvh;
+  padding: 0;
+  font-size: 0.9375rem;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  resize: none;
+}
+.pad .steps {
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--stone);
+}
+.panel .links-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  margin: 0;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.task-view {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+.task-view:empty {
+  display: none;
+}
+.panel .task-view :is(p, .quiet) {
+  margin: 0;
+}
+.task-view .key {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.task-view :is(.key, .quiet) .icon {
+  width: 16px;
+}
+.task-view .quiet {
+  margin-left: -0.25rem !important;
+}
+.card-title h2 {
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+}
+.panel .usual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--quiet);
+  font-size: var(--small);
+}
+.edit-lists {
+  margin-bottom: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.edit-lists li {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--stone);
+}
+.edit-lists li > div:first-child {
+  display: flex;
+  align-items: center;
+}
+.kinds {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1.2rem 0 0;
+  font-size: var(--small);
+}
+.kinds dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.kinds dd {
+  margin: 0;
+  color: var(--quiet);
 }
 
 /* Search */
@@ -262,13 +339,10 @@
   .panel-head ~ :is(.quick-add, .search) {
     padding-top: 0.35rem;
   }
-  :is(.panel, .add-line, .item-form) :is(input, select, textarea) {
+  :is(.panel, .add-line) :is(input, select, textarea) {
     font-size: 1rem !important;
   }
-  .panel :is(.pill, .chips select, .chips input) {
-    font-size: var(--small) !important;
-  }
-  .panel :is(.pill, .chips button, .chips select, .chips input) {
+  .panel .chips button {
     min-height: 38px !important;
   }
 }

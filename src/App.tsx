@@ -3,13 +3,14 @@ import { Calendar } from './calendar/Calendar'
 import { Cards } from './cards/Cards'
 import type { UndoStep } from './data/store'
 import { startSync } from './data/sync'
+import { Close } from './pages/Close'
 import { Goals } from './pages/Goals'
 import { Patterns } from './pages/Patterns'
 import { Review } from './pages/Review'
 import { Settings } from './pages/Settings'
 import { Tasks } from './pages/Tasks'
 import { Today } from './today/Today'
-import { type Adding, type App as AppValue, AppContext, type CardRef, type Draft, useChanges, usePage } from './ui/app'
+import { type Adding, type App as AppValue, AppContext, type CardRef, type Draft, useChanges, usePage, usePhone } from './ui/app'
 import { QuickAdd } from './ui/QuickAdd'
 import { Search } from './ui/Search'
 import { Shell } from './ui/Shell'
@@ -17,13 +18,14 @@ import { startUpdates } from './ui/update'
 import { useNow } from './ui/useNow'
 
 const SCREENS = {
-  today: Today, calendar: Calendar, tasks: Tasks, goals: Goals, patterns: Patterns, review: Review, settings: Settings,
+  today: Today, calendar: Calendar, tasks: Tasks, goals: Goals, patterns: Patterns, review: Review, settings: Settings, close: Close,
 }
 type Over = { kind: 'card'; card: CardRef } | { kind: 'add'; from: Adding; key: number } | { kind: 'search' } | null
 
 export function App() {
   const now = useNow()
   const { page, view } = usePage()
+  const phone = usePhone()
   // null means "today", so the screen follows the day as it turns at 5am.
   const [chosen, setChosen] = useState<string | null>(null)
   const date = chosen ?? now.date
@@ -53,21 +55,30 @@ export function App() {
     if (canUndo) void navigator.storage?.persist?.()
   }, [canUndo])
   useEffect(() => {
-    // "Add" on the installed app's icon menu opens straight into quick add.
+    // "Add" on the installed app's icon menu opens straight into Add, and a notification into its day.
     const jump = () => {
+      const day = /^#today\/(\d{4}-\d{2}-\d{2})$/.exec(location.hash)?.[1]
+      if (day) goDay(day)
       if (location.hash !== '#add') return
       history.replaceState(null, '', '#today')
       add({})
     }
+    const told = (e: MessageEvent) => {
+      if (typeof e.data?.go === 'string') location.hash = e.data.go
+    }
     jump()
     window.addEventListener('hashchange', jump)
-    return () => window.removeEventListener('hashchange', jump)
-  }, [add])
+    navigator.serviceWorker?.addEventListener('message', told)
+    return () => {
+      window.removeEventListener('hashchange', jump)
+      navigator.serviceWorker?.removeEventListener('message', told)
+    }
+  }, [add, goDay])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase()
       const command = e.ctrlKey || e.metaKey
-      if (command && key === 'k') {
+      if (command && key === 'k' && !phone) {
         e.preventDefault()
         return search()
       }
@@ -89,18 +100,18 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undoLast, search, add, goDay, page, date, now.date])
+  }, [undoLast, search, add, goDay, page, date, now.date, phone])
 
   const card = over?.kind === 'card' ? over.card : null
   const value = useMemo<AppValue>(
-    () => ({ now, date, goDay, run, undoLast, canUndo, say, card, open, add, search, draft, setDraft }),
-    [now, date, goDay, run, undoLast, canUndo, say, card, open, add, search, draft],
+    () => ({ phone, now, date, goDay, run, undoLast, canUndo, say, card, open, add, search, draft, setDraft }),
+    [phone, now, date, goDay, run, undoLast, canUndo, say, card, open, add, search, draft],
   )
   const Screen = SCREENS[page]
   return (
     <AppContext.Provider value={value}>
-      <Shell page={page} view={view} />
-      <div className="screen"><Screen view={view} /></div>
+      <Shell page={page} />
+      <div className="screen" data-phone={phone ? '' : undefined}><Screen view={view} /></div>
       <Cards />
       {over?.kind === 'add' && <QuickAdd key={over.key} from={over.from} onClose={close} />}
       {over?.kind === 'search' && <Search onClose={close} />}

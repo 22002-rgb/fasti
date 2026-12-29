@@ -23,6 +23,7 @@ export default defineConfig({
         short_name: 'Fasti',
         description: 'Today at a glance, and the year behind it.',
         display: 'standalone',
+        orientation: 'portrait',
         start_url: '/',
         background_color: '#FAF9F7',
         theme_color: '#FAF9F7',

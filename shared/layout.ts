@@ -44,26 +44,80 @@ export function nearestFit(
   return best
 }
 
-/** Move one edge of a slot, stopping at its neighbours and at the shortest length. */
-export function resize(
-  others: Slot[],
-  slot: Slot,
-  edge: 'start' | 'end',
-  wanted: number,
-  range: Range = WHOLE_DAY,
-): Slot {
+/** Something already on the day. A fixed or finished one may give up time but is never moved along. */
+export interface Placed extends Slot {
+  id: string
+  ink?: boolean
+  done?: boolean
+}
+export interface Moved extends Slot {
+  id: string
+}
+
+/**
+ * Makes the blocks after `edge` give way: each starts later and so gets shorter, and one already
+ * at 15 minutes moves along. Null if there is no room left.
+ */
+function giveLater(after: Placed[], edge: number, limit: number): Moved[] | null {
+  const out: Moved[] = []
+  for (const o of [...after].sort((a, b) => a.startMin - b.startMin)) {
+    if (o.startMin >= edge) break
+    const lengthMin = Math.max(SNAP, endOf(o) - edge)
+    if (edge + lengthMin > endOf(o) && (o.ink || o.done)) return null
+    out.push({ id: o.id, startMin: edge, lengthMin })
+    edge += lengthMin
+  }
+  return edge <= limit ? out : null
+}
+/** The same for the blocks before, by looking at the day in a mirror. */
+function giveEarlier(before: Placed[], edge: number, limit: number): Moved[] | null {
+  const mirrored = giveLater(before.map((o) => ({ ...o, startMin: -endOf(o) })), -edge, -limit)
+  return mirrored && mirrored.map((o) => ({ ...o, startMin: -endOf(o) }))
+}
+
+/**
+ * Moves one edge of a slot. Growing into a neighbour takes the time from it, so the two stay
+ * together. Shrinking leaves open time. Always worked out from where things began, so going back
+ * within one drag puts everything back.
+ */
+export function stretch(
+  others: Placed[], slot: Slot, edge: 'start' | 'end', wanted: number, range: Range = WHOLE_DAY,
+): { slot: Slot; moved: Moved[] } {
   const end = endOf(slot)
   if (edge === 'end') {
-    const limit = Math.min(
-      range.to,
-      ...others.filter((o) => o.startMin >= end).map((o) => o.startMin),
-    )
-    const newEnd = clamp(snap(wanted), slot.startMin + SNAP, limit)
-    return { startMin: slot.startMin, lengthMin: newEnd - slot.startMin }
+    const after = others.filter((o) => o.startMin >= end)
+    for (let to = clamp(snap(wanted), slot.startMin + SNAP, range.to); to > end; to -= SNAP) {
+      const moved = giveLater(after, to, range.to)
+      if (moved) return { slot: { startMin: slot.startMin, lengthMin: to - slot.startMin }, moved }
+    }
+    const to = clamp(snap(wanted), slot.startMin + SNAP, end)
+    return { slot: { startMin: slot.startMin, lengthMin: to - slot.startMin }, moved: [] }
   }
-  const limit = Math.max(range.from, ...others.filter((o) => endOf(o) <= slot.startMin).map(endOf))
-  const startMin = clamp(snap(wanted), limit, end - SNAP)
-  return { startMin, lengthMin: end - startMin }
+  const before = others.filter((o) => endOf(o) <= slot.startMin)
+  for (let from = clamp(snap(wanted), range.from, end - SNAP); from < slot.startMin; from += SNAP) {
+    const moved = giveEarlier(before, from, range.from)
+    if (moved) return { slot: { startMin: from, lengthMin: end - from }, moved }
+  }
+  const from = clamp(snap(wanted), slot.startMin, end - SNAP)
+  return { slot: { startMin: from, lengthMin: end - from }, moved: [] }
+}
+
+/**
+ * Puts a slot at an exact time, where a block it only partly covers gives up that part. Null if
+ * one would be covered whole or split, as then it is better to land beside it.
+ */
+export function squeezeIn(others: Placed[], slot: Slot): Moved[] | null {
+  const out: Moved[] = []
+  for (const o of others) {
+    if (!overlaps(o, slot)) continue
+    const before = slot.startMin - o.startMin
+    const after = endOf(o) - endOf(slot)
+    if (before > 0 === after > 0) return null
+    out.push(before > 0
+      ? { id: o.id, startMin: o.startMin, lengthMin: before }
+      : { id: o.id, startMin: endOf(slot), lengthMin: after })
+  }
+  return out
 }
 
 export function isValidSlot(s: Slot): boolean {

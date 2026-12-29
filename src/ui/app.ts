@@ -7,18 +7,24 @@ import { undo, type UndoStep } from '../data/store'
 import { syncSoon } from '../data/sync'
 import { WIDE } from './Panel'
 
-export const PAGES = ['today', 'calendar', 'tasks', 'goals', 'patterns', 'review', 'settings'] as const
+export const PAGES = ['today', 'calendar', 'tasks', 'goals', 'patterns', 'review', 'settings', 'close'] as const
 export type Page = (typeof PAGES)[number]
 /** Addresses from before the redesign, which may be bookmarked or in an old notification. */
 const OLD: Record<string, Page> = {
   hodie: 'today', annus: 'calendar', expeditiones: 'goals', ordo: 'patterns', census: 'review',
 }
 
-/** The page lives in the address, so the phone's back button works. "#tasks/must" is a view in a page. */
+/** A phone shows the day and nothing else. Everything wider belongs to the computer. */
+const ON_PHONE: Page[] = ['today', 'close', 'settings']
+export const PHONE = '(pointer: coarse) and (max-width: 899px)'
+
+/** The page lives in the address, so the back button works. "#tasks/must" is a view in a page. */
 export function usePage(): { page: Page; view: string } {
   const read = () => {
-    const [name = '', view = ''] = location.hash.slice(1).split('/')
-    return { page: OLD[name] ?? PAGES.find((p) => p === name) ?? 'today', view: decodeURIComponent(view) }
+    const [name = '', ...view] = location.hash.slice(1).split('/')
+    const page = OLD[name] ?? PAGES.find((p) => p === name) ?? 'today'
+    if (!ON_PHONE.includes(page) && window.matchMedia(PHONE).matches) return { page: 'today' as Page, view: '' }
+    return { page, view: decodeURIComponent(view.join('/')) }
   }
   const [at, setAt] = useState(read)
   useEffect(() => {
@@ -32,22 +38,23 @@ export function usePage(): { page: Page; view: string } {
   return at
 }
 
-export function useWide() {
-  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches)
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
   useEffect(() => {
-    const m = window.matchMedia(WIDE)
-    const on = () => setWide(m.matches)
+    const m = window.matchMedia(query)
+    const on = () => setMatches(m.matches)
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
-  }, [])
-  return wide
+  }, [query])
+  return matches
 }
+export const useWide = () => useMedia(WIDE)
+export const usePhone = () => useMedia(PHONE)
 
 /** What can open on top of any screen. */
 export type CardRef =
   | { kind: 'block'; id: string; date: string }
-  | { kind: 'activity' | 'left-off' | 'due'; id: string }
-  | { kind: 'repeat'; id: string; label: string; date: string; removed: boolean; movedTo?: { id: string; date: string } }
+  | { kind: 'activity'; id: string }
   | { kind: 'mark'; habitId: string; time: number; date: string }
   | { kind: 'habit'; id: string | null }
   | { kind: 'habits' | 'day'; date: string }
@@ -61,6 +68,8 @@ export interface Adding {
   gap?: Range
   tabId?: string
   due?: string
+  /** Starts as something that repeats every week. */
+  repeat?: boolean
 }
 export interface Draft extends Slot {
   date: string
@@ -73,6 +82,7 @@ export interface Note {
 }
 
 export interface App {
+  phone: boolean
   now: { date: string; minute: number }
   /** The day shown on Today. */
   date: string

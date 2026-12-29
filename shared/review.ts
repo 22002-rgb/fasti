@@ -1,42 +1,37 @@
-import type { Activity, Block, Checkin, Tab, Vow } from './records'
+import { byDue, dueOf } from './activities'
+import type { Activity, Block, Checkin, Vow } from './records'
 
-export interface Finished { label: string; times: number }
-
-const mustIds = (activities: Activity[], tabs: Tab[]) => {
-  const must = new Set(tabs.filter((t) => t.must).map((t) => t.id))
-  return new Set(activities.filter((a) => must.has(a.tabId)).map((a) => a.id))
-}
+export interface Finished { label: string; times: number; minutes: number }
 
 /**
- * Musts finished in a week, whether through a block or by ticking the to-do.
+ * Tasks finished in a week, whether through a block or by ticking the task, most time first.
  * `dayOf` gives the Fasti day of a moment.
  */
-export function mustsDone(
-  activities: Activity[], tabs: Tab[], blocks: Block[], from: string, to: string, dayOf: (at: number) => string,
+export function finishedTasks(
+  activities: Activity[], blocks: Block[], from: string, to: string, dayOf: (at: number) => string,
 ): Finished[] {
-  const must = mustIds(activities, tabs)
-  const counts = new Map<string, Finished>()
+  const known = new Map(activities.map((a) => [a.id, a]))
+  const out = new Map<string, Finished>()
   for (const b of blocks) {
-    if (!b.done || !b.activityId || !must.has(b.activityId) || b.date < from || b.date > to) continue
-    const seen = counts.get(b.activityId)
-    counts.set(b.activityId, { label: b.label, times: (seen?.times ?? 0) + 1 })
+    if (!b.done || !b.activityId || !known.has(b.activityId) || b.date < from || b.date > to) continue
+    const seen = out.get(b.activityId) ?? { label: known.get(b.activityId)!.title, times: 0, minutes: 0 }
+    out.set(b.activityId, { ...seen, times: seen.times + 1, minutes: seen.minutes + b.lengthMin })
   }
   for (const a of activities) {
-    if (!must.has(a.id) || a.doneAt === null || counts.has(a.id)) continue
+    if (a.doneAt === null || a.kind === 'routine' || out.has(a.id)) continue
     const day = dayOf(a.doneAt)
-    if (day >= from && day <= to) counts.set(a.id, { label: a.title, times: 1 })
+    if (day >= from && day <= to) out.set(a.id, { label: a.title, times: 1, minutes: 0 })
   }
-  return [...counts.values()].sort((a, b) => a.label.localeCompare(b.label))
+  return [...out.values()].sort((a, b) => b.minutes - a.minutes || a.label.localeCompare(b.label))
 }
 
-/** Must tasks, and anything due by `by`, that are not finished and have no block to come. */
-export function stillOpen(activities: Activity[], tabs: Tab[], ahead: Block[], by: string): Activity[] {
-  const must = mustIds(activities, tabs)
+/** To-dos, and projects due by `by`, that are not finished and have no block to come. */
+export function stillOpen(activities: Activity[], ahead: Block[], by: string): Activity[] {
   const placed = new Set(ahead.filter((b) => !b.done).map((b) => b.activityId))
   return activities
-    .filter((a) => a.doneAt === null && !placed.has(a.id))
-    .filter((a) => (a.dueDate !== null ? a.dueDate <= by : a.kind === 'task' && must.has(a.id)))
-    .sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9') || a.title.localeCompare(b.title))
+    .filter((a) => a.doneAt === null && a.kind !== 'routine' && !placed.has(a.id))
+    .filter((a) => (dueOf(a) !== null ? dueOf(a)! <= by : a.kind === 'task'))
+    .sort(byDue)
 }
 
 /** How a habit went on each day. One slip outweighs that day's held marks. */

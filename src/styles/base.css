@@ -79,8 +79,7 @@ button:disabled {
   color: #a39d94;
   cursor: default;
 }
-:focus-visible,
-input[type='date']:focus-within {
+:focus-visible {
   outline: 2px solid var(--oxblood);
   outline-offset: 1px;
 }
@@ -102,7 +101,7 @@ input[type='date']:focus-within {
   border-radius: var(--radius);
 }
 @media (hover: hover) {
-  :is(.icon-button, .bar nav > button, .quiet, .when-button):not(:disabled):hover {
+  :is(.icon-button, .bar nav > button:not(.primary), .quiet):not(:disabled):hover {
     color: var(--ink);
     background: rgb(31 29 27 / 0.06);
   }
@@ -119,7 +118,13 @@ input[type='date']:focus-within {
 .quiet .icon {
   width: 18px;
 }
-button.primary {
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+:is(button, a).primary {
   min-height: 38px;
   padding: 0 0.95rem;
   color: #fff;
@@ -131,13 +136,13 @@ button.primary:disabled {
   background: var(--stone);
 }
 @media (hover: hover) {
-  button.primary:not(:disabled):hover {
+  :is(button, a).primary:not(:disabled):hover {
     background: #5a181d;
   }
 }
 
 /* Fields */
-:is(.panel, .box, .add-line, .item-form) :is(input:not([type='radio'], [type='checkbox']), select, textarea) {
+:is(.panel, .box, .add-line) :is(input:not([type='radio'], [type='checkbox']), select, textarea) {
   width: 100%;
   min-height: 38px;
   padding: 0 0.6rem;
@@ -145,21 +150,21 @@ button.primary:disabled {
   border: 1px solid var(--edge);
   border-radius: var(--radius);
 }
-:is(.panel, .box, .item-form) textarea {
+:is(.panel, .box) textarea {
   padding: 0.5rem 0.6rem;
   resize: vertical;
 }
-:is(.panel, .box, .item-form) :is(label, .field) {
+:is(.panel, .box) :is(label, .field) {
   display: grid;
   gap: 0.35rem;
   color: var(--quiet);
   font-size: var(--small);
 }
-:is(.panel, .box, .item-form) label :is(input, select, textarea) {
+:is(.panel, .box) label :is(input, select, textarea) {
   color: var(--ink);
   font-size: var(--body);
 }
-:is(.panel, .box, .item-form) button:not(.primary, .icon-button, .quiet, .link, .circle, .mark, [role='option']) {
+:is(.panel, .box) button:not(.primary, .icon-button, .quiet, .link, .circle, .mark, .todo-body, [role='option']) {
   min-height: 38px;
   padding: 0 0.8rem;
   border: 1px solid var(--edge);
@@ -172,13 +177,6 @@ button.primary:disabled {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
-}
-.form > div > h3 {
-  margin-bottom: 0.35rem;
-}
-.pair > .wide {
-  grid-column: 1 / -1;
-  margin: 0;
 }
 .trio {
   display: grid;
@@ -193,13 +191,7 @@ button.primary:disabled {
   padding: 0;
   border: 0;
 }
-.chips legend {
-  margin-bottom: 0.35rem;
-  padding: 0;
-  color: var(--quiet);
-  font-size: var(--small);
-}
-:is(.panel, .box, .item-form) .chips :is(button, select, input) {
+:is(.panel, .box) .chips :is(button, select, input) {
   width: auto;
   min-height: 34px;
   padding: 0 0.65rem;
@@ -208,7 +200,7 @@ button.primary:disabled {
   background: #fff;
   border: 1px solid var(--edge);
 }
-:is(.panel, .box, .item-form) .chips :is([aria-pressed='true'], [data-on]) {
+:is(.panel, .box) .chips :is([aria-pressed='true'], [data-on]) {
   color: var(--oxblood);
   font-weight: 600;
   background: var(--blush);
@@ -354,4 +346,105 @@ button.primary:disabled {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A value typed in plain words, with an example while you type */
+.typed-box {
+  position: relative;
+}
+.hint {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  max-width: 260px;
+  padding: 0.2rem 0.5rem;
+  color: var(--paper);
+  font-size: 0.75rem;
+  background: var(--ink);
+  border-radius: 6px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--quick);
+}
+.typed-box:focus-within > .hint {
+  opacity: 1;
+  visibility: visible;
+}
+.typed::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+:is(.panel, .box, .screen) .typed[aria-invalid] {
+  border-color: var(--oxblood);
+  box-shadow: 0 0 0 1px var(--oxblood);
+}
+:is(.panel, .box) .typed[data-on] {
+  color: var(--oxblood);
+  font-weight: 600;
+  background: var(--blush);
+  border-color: transparent;
+}
+
+/* Smaller parts of a task */
+.steps {
+  padding: 0;
+  list-style: none;
+}
+.steps li,
+.panel .steps label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 34px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.steps [type='checkbox'],
+.steps .new > i {
+  flex: none;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid #8b867e;
+  border-radius: 4px;
+}
+.steps .new > i {
+  border-style: dashed;
+}
+.steps [type='checkbox']:checked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.steps [type='checkbox']:checked::after {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(42deg);
+}
+.steps li input.step {
+  min-height: 32px;
+  padding: 0;
+  font-size: 0.875rem;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.steps [data-done],
+.steps [data-done] :is(label, .step) {
+  color: var(--quiet) !important;
+  text-decoration: line-through;
+}
+.linked {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -28,6 +28,47 @@ aside h2 {
   font-size: var(--small);
 }
 
+/* What kind of day it is meant to be */
+.aim {
+  max-width: 46rem;
+  margin: 0.2rem 0 1.3rem;
+  padding-left: 0.9rem;
+  font: 500 1.0625rem / 1.5 Cinzel, serif;
+  letter-spacing: 0.015em;
+  border-left: 2px solid var(--bronze);
+}
+.next-day {
+  display: grid;
+  gap: 0.8rem;
+  margin-bottom: 1.5rem;
+}
+.next-day label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--quiet);
+  font-size: var(--small);
+}
+.next-day input {
+  min-height: 46px;
+  padding: 0 0.8rem;
+  color: var(--ink);
+  font: 500 1rem Cinzel, serif;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+.next-day .chips button {
+  min-height: 34px;
+  padding: 0 0.7rem;
+  font-size: var(--small);
+  background: #fff;
+  border: 1px solid var(--edge);
+}
+
+aside .aim {
+  margin: 0.2rem 0 0;
+}
+
 /* Timeline */
 .timeline {
   position: relative;
@@ -106,6 +147,9 @@ aside h2 {
   z-index: 3;
   box-shadow: 0 0 0 2px var(--oxblood);
 }
+.block[data-giving] {
+  transition: none;
+}
 .block[data-lifted] {
   z-index: 5;
   opacity: 0.92;
@@ -141,14 +185,10 @@ aside h2 {
   font-size: 0.75rem;
   line-height: 1.25;
 }
-.when .icon,
-.agenda-block .icon {
+.when .icon {
   width: 13px;
   height: 13px;
   margin: 0 0 -2px 5px;
-}
-.agenda-block .icon {
-  margin: 0 5px -2px 0;
 }
 .block:not([data-size='full']) .body {
   flex-direction: row;
@@ -297,7 +337,7 @@ aside h2 {
   opacity: 0.35;
 }
 
-/* To-dos beside the day */
+/* Tasks beside the day */
 .todo-list .filter {
   margin: 0 -0.25rem 0.5rem;
 }
@@ -380,6 +420,9 @@ aside h2 {
   aside {
     display: contents;
   }
+  .aim {
+    font-size: 0.9375rem;
+  }
   .bar .due-now {
     margin: 0.3rem 0 0.2rem;
     padding: 0.25rem 0.25rem 0.25rem 0.7rem;
@@ -391,58 +434,6 @@ aside h2 {
   }
   .bar .due-now .primary {
     min-height: 36px;
-  }
-  .tray-sheet {
-    position: fixed;
-    inset: auto 0 var(--foot);
-    z-index: 16;
-    display: flex;
-    flex-direction: column;
-    max-height: calc(70dvh - var(--foot));
-    padding: 0 1rem;
-    background: var(--paper);
-    border-top: 1px solid var(--stone);
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -4px 18px rgb(31 29 27 / 0.08);
-  }
-  .tray-sheet .todo-list {
-    display: none;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-bottom: 0.8rem;
-  }
-  .tray-sheet[data-up] .todo-list {
-    display: block;
-  }
-  /* Slides away while an item is dragged. It must stay in the page or the touch is lost. */
-  main[data-lifting] .tray-sheet {
-    transform: translateY(100vh);
-  }
-  .pull {
-    position: relative;
-    flex: none;
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    width: 100%;
-    min-height: 48px;
-    padding-top: 0.95rem;
-    font-weight: 600;
-    touch-action: none;
-  }
-  .pull small {
-    color: var(--oxblood);
-    font-weight: 550;
-  }
-  .pull::before {
-    content: '';
-    position: absolute;
-    top: 6px;
-    left: calc(50% - 18px);
-    width: 36px;
-    height: 4px;
-    background: var(--edge);
-    border-radius: 2px;
   }
 }
 

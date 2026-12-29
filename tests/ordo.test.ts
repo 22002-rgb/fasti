@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Cycle } from '../shared/records'
 import { addDays } from '../shared/time'
-import { addBlock, applyFromNow, changeBlock, deleteBlock, setDone } from '../src/data/blocks'
+import { addBlock, deleteFromNow, makeUsual, changeBlock, deleteBlock, setDone } from '../src/data/blocks'
 import { db } from '../src/data/db'
 import { blocksOn, change, dayOn, undo } from '../src/data/store'
 
@@ -57,7 +57,7 @@ describe('a fortnightly lecture', () => {
     await changeBlock((await blocksOn(A3))[0], { startMin: 1200 }, 'Moved')
     const [b] = await blocksOn(A2)
     await changeBlock(b, { startMin: 900 }, 'Moved')
-    const step = await applyFromNow(b.id, false)
+    const step = await makeUsual((await blocksOn(A2))[0])
     expect(await labels(A)).toEqual(['Lecture@600'])
     expect(await labels(A2)).toEqual(['Lecture@900'])
     expect(await labels(A3)).toEqual(['Lecture@1200'])
@@ -68,8 +68,7 @@ describe('a fortnightly lecture', () => {
   })
   it('deletes all from now', async () => {
     const [b] = await blocksOn(A2)
-    await deleteBlock(b)
-    await applyFromNow(b.id, true)
+    await deleteFromNow(b)
     expect([await labels(A), await labels(A2), await labels(A3)]).toEqual([['Lecture@600'], [], []])
   })
   it('refuses a block on top of it, and reports a clash rather than overlapping', async () => {

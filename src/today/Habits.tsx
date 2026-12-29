@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { Checkin, Vow } from '../../shared/records'
-import { DAY_END, DAY_START, formatTime, SNAP } from '../../shared/time'
+import { formatTime } from '../../shared/time'
 import { checkinId, dueCheckin, heldDays } from '../../shared/vows'
 import { change } from '../data/store'
 import { useApp, useRows } from '../ui/app'
 import { DeleteButton, Panel, SavedText } from '../ui/fields'
 import { Icon } from '../ui/Icon'
+import { MaybeTimeBox } from '../ui/typed'
 
 const FIRST_TIMES = [8 * 60, 10 * 60, 16 * 60, 23 * 60]
 const shortTime = (m: number) => formatTime(m).replace(/[ap]m$/, '')
@@ -157,8 +158,6 @@ export function HabitCard(p: { id: string | null; onClose: () => void }) {
     v
       ? void run(change(`Changed ${fields.name ?? v.name}`, null, (tx) => tx.patch('vows', v.id, fields)))
       : setDraft({ ...draft, ...fields })
-  const choices: number[] = []
-  for (let m = DAY_START; m < DAY_END; m += SNAP) if (!now.times.includes(m)) choices.push(m)
   return (
     <Panel title={v ? 'Habit' : 'New habit'} onClose={p.onClose}>
       <form
@@ -189,14 +188,10 @@ export function HabitCard(p: { id: string | null; onClose: () => void }) {
               onClick={() => set({ times: now.times.filter((x) => x !== t) })}
             >{formatTime(t)} ×</button>
           ))}
-          <select
-            aria-label="Add a check-in time"
-            value=""
-            onChange={(e) => set({ times: [...now.times, Number(e.target.value)].sort((a, b) => a - b) })}
-          >
-            <option value="" disabled>Add time</option>
-            {choices.map((m) => <option key={m} value={m}>{formatTime(m)}</option>)}
-          </select>
+          <MaybeTimeBox
+            key={now.times.length} label="Add a check-in time" hideLabel placeholder="Add time" value={null}
+            onChange={(t) => t !== null && set({ times: [...new Set([...now.times, t])].sort((a, b) => a - b) })}
+          />
         </fieldset>
         <label>
           Days already held

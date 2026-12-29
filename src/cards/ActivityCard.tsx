@@ -1,30 +1,33 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { dueOf, KINDS, padOf, savePad, sessionsOf } from '../../shared/activities'
 import type { Activity, Tables } from '../../shared/records'
-import { addDays, dayLabel, mondayOf } from '../../shared/time'
-import { setActivityDone } from '../data/blocks'
+import { dayLabel, formatLength, SNAP } from '../../shared/time'
+import { renameActivity, setActivityDone } from '../data/blocks'
+import { db } from '../data/db'
 import { change } from '../data/store'
 import { useApp, useRows, useTabs } from '../ui/app'
-import { AddLine, Choice, DeleteButton, LengthField, Panel, SavedText } from '../ui/fields'
+import { DeleteButton, Panel, SavedText, Segments } from '../ui/fields'
 import { Icon } from '../ui/Icon'
-
-const web = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`)
-const id = () => crypto.randomUUID()
+import { DayBox } from '../ui/typed'
+import { type ChangeSteps, Linked, LinksIn, Steps } from './Pad'
 
 export function useSaveActivity(a: Activity) {
   const { run } = useApp()
   return (fields: Partial<Tables['activities']>) =>
-    void run(change(`Changed ${fields.title ?? a.title}`, null, (tx) => tx.patch('activities', a.id, fields)))
+    void run(change(`Changed ${a.title}`, null, (tx) => tx.patch('activities', a.id, fields)))
 }
-
-/** Finishing offers, without insisting, to note where you left off. */
+function useSteps(a: Activity): ChangeSteps {
+  const { run } = useApp()
+  return (work) =>
+    void run(change(`Changed the steps of ${a.title}`, null, async (tx) => {
+      const now = await db.activities.get(a.id)
+      if (now) await tx.patch('activities', a.id, { checklist: work(now.checklist) })
+    }))
+}
 export function useFinish() {
-  const { run, open, now } = useApp()
-  return (a: Activity, done: boolean) =>
-    run(setActivityDone(a, done, now.date), done ? leftOff(a.id, open) : undefined)
+  const { run, now } = useApp()
+  return (a: Activity, done: boolean) => run(setActivityDone(a, done, now.date))
 }
-export const leftOff = (activityId: string, open: ReturnType<typeof useApp>['open']) => ({
-  label: 'Note where you left off',
-  run: () => open({ kind: 'left-off', id: activityId }),
-})
 
 export function Tick(p: { label: string; done: boolean; onToggle: () => void }) {
   return (
@@ -34,168 +37,160 @@ export function Tick(p: { label: string; done: boolean; onToggle: () => void }) 
   )
 }
 
-/** What your past self wanted you to see first. */
-export function PastSelf({ activity: a }: { activity: Activity }) {
+const SIGN = { task: 'check', routine: 'repeat', project: 'project' } as const
+/** The circle finishes a to-do. A routine or project stays on its list, so it shows what it is. */
+export function Lead({ activity: a, doneToday }: { activity: Activity; doneToday?: boolean }) {
+  const finish = useFinish()
+  if (a.kind === 'task' || a.doneAt !== null)
+    return <Tick label={a.title} done={a.doneAt !== null} onToggle={() => void finish(a, a.doneAt === null)} />
+  return (
+    <span className="lead" title={doneToday ? 'Done today' : KINDS.find((k) => k.value === a.kind)!.label}>
+      <Icon name={doneToday ? 'check' : SIGN[a.kind]} />
+    </span>
+  )
+}
+
+/** What a project has taken so far. */
+export function Sessions({ activity: a }: { activity: Activity }) {
+  const blocks = useLiveQuery(() => db.blocks.filter((b) => b.activityId === a.id).toArray(), [a.id])
+  if (a.kind !== 'project' || !blocks) return null
+  const { count, minutes } = sessionsOf(a, blocks)
+  return <p className="key">{count ? `${count} ${count === 1 ? 'session' : 'sessions'} so far, ${formatLength(minutes)}` : 'No sessions yet'}</p>
+}
+
+/** A task as it stands, for a glance while planning. Its steps can be ticked. The rest is changed in Tasks. */
+export function TaskView({ activity: a }: { activity: Activity }) {
+  const { edit } = useEditTask()
+  const phone = useApp().phone
+  const change = useSteps(a)
+  const goal = useRows('campaigns')?.find((c) => c.id === a.campaignId)
+  const text = padOf(a)
+  return (
+    <div className="task-view">
+      {text && <Linked text={text} />}
+      {a.checklist.length > 0 && (
+        <ul className="steps" aria-label="Steps">
+          {a.checklist.map((s) => (
+            <li key={s.id} data-done={s.done ? '' : undefined}>
+              <label>
+                <input type="checkbox" checked={s.done} onChange={() => change((all) => all.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)))} />
+                {s.text}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Sessions activity={a} />
+      {goal && <p className="key"><Icon name="goals" />{goal.title}</p>}
+      {!phone && <button type="button" className="quiet" onClick={() => edit(a)}><Icon name="tasks" />Edit in Tasks</button>}
+    </div>
+  )
+}
+
+/** Tasks are only ever changed on the Tasks screen, so editing one goes there first. */
+export function useEditTask() {
+  const { open } = useApp()
+  return {
+    edit: (a: Activity) => {
+      if (!location.hash.startsWith('#tasks')) location.hash = 'tasks'
+      open({ kind: 'activity', id: a.id })
+    },
+  }
+}
+
+export function TaskPeek({ activity: a, onClose }: { activity: Activity; onClose: () => void }) {
+  const { now } = useApp()
+  const due = dueOf(a)
+  return (
+    <Panel title={a.title} onClose={onClose}>
+      <div className="form">
+        {due && <Due date={due} today={now.date} />}
+        <TaskView activity={a} />
+      </div>
+    </Panel>
+  )
+}
+
+export const Due = ({ date, today }: { date: string; today: string }) => (
+  <small data-late={date <= today ? '' : undefined}>{date < today ? `Overdue, ${dayLabel(date, today)}` : dayLabel(date, today)}</small>
+)
+
+/** One pad for a task: notes to write freely, the steps under them, and the goal they serve. */
+export function PadFields(p: {
+  notes: string
+  onNotes: (text: string) => void
+  steps: Activity['checklist']
+  onSteps: ChangeSteps
+  goalId: string | null
+  onGoal: (id: string | null) => void
+}) {
+  const goals = (useRows('campaigns') ?? []).filter((c) => c.status === 'active' || c.id === p.goalId)
   return (
     <>
-      {a.leftOff && <p className="past-self"><small>Where you left off</small>{a.leftOff}</p>}
-      {a.message && <p className="past-self"><small>From your past self</small>{a.message}</p>}
+      <div className="pad">
+        <SavedText label="Notes" hideLabel placeholder="Notes" value={p.notes} lines={2} onSave={p.onNotes} />
+        <LinksIn text={p.notes} />
+        <Steps steps={p.steps} onChange={p.onSteps} />
+      </div>
+      {goals.length > 0 && (
+        <Segments
+          label="Goal" value={p.goalId ?? ''}
+          options={goals.map((c) => ({ value: c.id, label: c.title }))}
+          // Pressing the goal it already has takes it off again.
+          onChange={(id) => p.onGoal(id === p.goalId ? null : id)}
+        />
+      )}
     </>
   )
 }
 
-function CheckList({ activity: a }: { activity: Activity }) {
-  const save = useSaveActivity(a)
-  return (
-    <div>
-      <h3>Checklist</h3>
-      <ul className="lines">
-        {a.checklist.map((c) => (
-          <li key={c.id}>
-            <label className="tick">
-              <input
-                type="checkbox"
-                checked={c.done}
-                onChange={() => save({ checklist: a.checklist.map((x) => (x.id === c.id ? { ...x, done: !x.done } : x)) })}
-              />
-              {c.text}
-            </label>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Remove ${c.text}`}
-              onClick={() => save({ checklist: a.checklist.filter((x) => x.id !== c.id) })}
-            ><Icon name="close" /></button>
-          </li>
-        ))}
-      </ul>
-      <AddLine label="New checklist item" onAdd={(text) => save({ checklist: [...a.checklist, { id: id(), text, done: false }] })} />
-    </div>
-  )
-}
-
-function Links({ activity: a }: { activity: Activity }) {
-  const save = useSaveActivity(a)
-  return (
-    <div>
-      <h3>Links</h3>
-      <ul className="lines">
-        {a.links.map((l) => (
-          <li key={l.id}>
-            <a href={web(l.url)} target="_blank" rel="noreferrer">{l.label}</a>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Remove ${l.label}`}
-              onClick={() => save({ links: a.links.filter((x) => x.id !== l.id) })}
-            ><Icon name="close" /></button>
-          </li>
-        ))}
-      </ul>
-      <AddLine
-        label="Paste a link, then its name"
-        onAdd={(text) => {
-          const [url, ...name] = text.split(/\s+/)
-          save({ links: [...a.links, { id: id(), url, label: name.join(' ') || url }] })
-        }}
-      />
-    </div>
-  )
-}
-
-/** Notes, links and the rest, one tap away, and already open when there is something to see. */
-export function More({ activity: a }: { activity: Activity }) {
-  const save = useSaveActivity(a)
-  const goals = (useRows('campaigns') ?? []).filter((c) => c.status === 'active' || c.id === a.campaignId)
-  return (
-    <details className="more" open={!!(a.notes || a.links.length || a.checklist.length) || undefined}>
-      <summary>More<small>notes, checklist, links, goal</small></summary>
-      <div className="form">
-        <SavedText label="Notes" value={a.notes} lines={3} onSave={(notes) => save({ notes })} />
-        <CheckList activity={a} />
-        <Links activity={a} />
-        <Choice
-          label="Goal"
-          value={a.campaignId ?? ''}
-          options={[{ value: '', label: 'None' }, ...goals.map((c) => ({ value: c.id, label: c.title }))]}
-          onChange={(c) => save({ campaignId: c || null })}
-        />
-        <SavedText label="Where I left off" value={a.leftOff} onSave={(text) => save({ leftOff: text })} />
-        <SavedText label="A line to your future self" value={a.message} lines={2} onSave={(message) => save({ message })} />
-      </div>
-    </details>
-  )
-}
-
-/** Two taps to change a date: open this, press a day. */
-export function DueField(p: { value: string | null; onChange: (date: string | null) => void }) {
-  const { now } = useApp()
-  const quick: [string, string][] = [
-    ['Today', now.date], ['Tomorrow', addDays(now.date, 1)], ['Next week', addDays(mondayOf(now.date), 7)],
-  ]
-  return (
-    <div className="field" role="group" aria-label="Due">
-      <span>Due{p.value && !quick.some(([, d]) => d === p.value) ? ` ${dayLabel(p.value, now.date)}` : ''}</span>
-      <div className="chips">
-        {quick.map(([name, d]) => (
-          <button key={name} type="button" aria-pressed={p.value === d} onClick={() => p.onChange(d)}>{name}</button>
-        ))}
-        <input type="date" aria-label="Another date" value={p.value ?? ''} onChange={(e) => p.onChange(e.target.value || null)} />
-        {p.value && <button type="button" onClick={() => p.onChange(null)}>No date</button>}
-      </div>
-    </div>
-  )
-}
-
-export function ActivityCard(p: { activity: Activity; onPlace: () => void; onClose: () => void }) {
-  const a = p.activity
+/** Where a task is changed. */
+export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose: () => void }) {
   const { run } = useApp()
   const save = useSaveActivity(a)
+  const steps = useSteps(a)
   const finish = useFinish()
   const tabs = useTabs() ?? []
   const done = a.doneAt !== null
   return (
-    <Panel title={a.title} onClose={p.onClose} bare>
+    <Panel title={a.title} onClose={onClose} bare>
       <div className="form">
         <div className="card-title">
-          {a.kind === 'task' || done
-            ? <Tick label={a.title} done={done} onToggle={() => { p.onClose(); void finish(a, !done) }} />
-            : <span className="lead"><Icon name="repeat" /></span>}
-          <SavedText label="Title" hideLabel value={a.title} required onSave={(title) => save({ title })} />
+          <Lead activity={a} />
+          <SavedText label="Title" hideLabel value={a.title} required onSave={(title) => void run(renameActivity(a, title))} />
         </div>
-        <PastSelf activity={a} />
-        {!done && <button type="button" className="primary" onClick={p.onPlace}>Place in the next gap</button>}
-        <DueField value={a.dueDate} onChange={(dueDate) => save({ dueDate })} />
-        <LengthField label="Usual length" value={a.defaultLength} onChange={(defaultLength) => save({ defaultLength })} />
-        <div className="pair">
-          <Choice label="List" value={a.tabId} options={tabs.map((t) => ({ value: t.id, label: t.name }))} onChange={(tabId) => save({ tabId })} />
-          <Choice
-            label="Kind"
-            value={a.kind}
-            options={[{ value: 'task', label: 'Do once' }, { value: 'routine', label: 'Routine' }]}
-            onChange={(kind) => save({ kind })}
-          />
-        </div>
-        <More activity={a} />
-        <div className="card-foot">
-        {a.kind === 'routine' && !done
-          ? <button type="button" onClick={() => { p.onClose(); void finish(a, true) }}>Finish for good</button> : <span />}
-        <DeleteButton
-          what="to-do"
-          onDelete={() => {
-            p.onClose()
-            void run(change(`Deleted ${a.title}`, null, (tx) => tx.remove('activities', a.id)))
-          }}
+        <PadFields
+          notes={padOf(a)} onNotes={(text) => save(savePad(text))} steps={a.checklist} onSteps={steps}
+          goalId={a.campaignId} onGoal={(campaignId) => save({ campaignId })}
         />
+        <Segments
+          label="List" value={a.tabId} options={tabs.map((t) => ({ value: t.id, label: t.name }))}
+          onChange={(tabId) => save({ tabId, kind: tabs.find((t) => t.id === tabId)!.kind ?? 'task' })}
+        />
+        {a.kind !== 'routine' && (
+          <DayBox label="Due" value={a.dueDate} optional placeholder="No date" onChange={(dueDate) => save({ dueDate })} />
+        )}
+        <Sessions activity={a} />
+        <div className="card-foot">
+          {a.kind !== 'task' && !done
+            ? <button type="button" onClick={() => { onClose(); void finish(a, true) }}>{a.kind === 'project' ? 'Finish project' : 'Finish for good'}</button>
+            : <span />}
+          <DeleteButton
+            what="task"
+            onDelete={() => {
+              onClose()
+              void run(change(`Deleted ${a.title}`, null, (tx) => tx.remove('activities', a.id)))
+            }}
+          />
         </div>
       </div>
     </Panel>
   )
 }
 
-export function newActivity(title: string, tabId: string, must: boolean): Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'> {
+export function newActivity(title: string, tab: Tables['tabs']): Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'> {
   return {
-    title, tabId, kind: must ? 'task' : 'routine', defaultLength: 60, dueDate: null, campaignId: null,
+    title, tabId: tab.id, kind: tab.kind ?? 'task', defaultLength: SNAP, dueDate: null, campaignId: null,
     notes: '', links: [], checklist: [], message: '', leftOff: '', source: 'user', doneAt: null,
   }
 }

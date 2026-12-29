@@ -1,5 +1,5 @@
 import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef, useState } from 'react'
-import { nearestFit, type Range, resize, type Slot } from '../../shared/layout'
+import { type Moved, nearestFit, type Range, type Slot, stretch } from '../../shared/layout'
 import type { Block } from '../../shared/records'
 
 const HOLD_MS = 350
@@ -35,6 +35,8 @@ export interface Drag {
   /** Where it will land, or null when there is no room. */
   landing: Slot | null
   noRoom: boolean
+  /** Neighbours giving way to an edge being pulled into them. */
+  moved: Moved[]
   /** Set for an activity from the tray, which follows the pointer until it lands. */
   ghost: { x: number; y: number; label: string } | null
 }
@@ -44,7 +46,7 @@ interface Options {
   columns: Column[]
   range: Range
   pxPerMin: number
-  onDrop: (source: Source, to: Slot & { date: string }, mode: DragMode) => Promise<boolean>
+  onDrop: (source: Source, to: Slot & { date: string }, mode: DragMode, moved: Moved[]) => Promise<boolean>
 }
 
 export function useBlockDrag(options: Options) {
@@ -107,11 +109,13 @@ export function useBlockDrag(options: Options) {
           shown: { startMin: free, lengthMin: block.lengthMin },
           landing: start === null ? null : { startMin: start, lengthMin: block.lengthMin },
           noRoom: over && start === null,
+          moved: [],
           ghost: from === null ? { x, y, label: block.label } : null,
         }
       } else {
-        const slot = resize(othersOn(home), { startMin: from!, lengthMin: block.lengthMin }, mode, wanted, range)
-        current = { id: block.id, mode, date: columns[home].date, across: 0, shown: slot, landing: slot, noRoom: false, ghost: null }
+        // Always from where things began, so going back within the same drag puts neighbours back too.
+        const { slot, moved } = stretch(othersOn(home), { startMin: from!, lengthMin: block.lengthMin }, mode, wanted, range)
+        current = { id: block.id, mode, date: columns[home].date, across: 0, shown: slot, landing: slot, noRoom: false, moved, ghost: null }
       }
       setDrag(current)
     }
@@ -150,7 +154,7 @@ export function useBlockDrag(options: Options) {
       }
       settling.current = true
       setDrag({ ...current!, shown: slot, landing: null, noRoom: false, ghost: null })
-      if (!(await latest.current.onDrop(block, { ...slot, date }, mode))) {
+      if (!(await latest.current.onDrop(block, { ...slot, date }, mode, current!.moved))) {
         settling.current = false
         setDrag(null)
       }

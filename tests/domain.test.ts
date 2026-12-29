@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gaps, nearestFit, resize, visibleRange } from '../shared/layout'
+import { gaps, nearestFit, squeezeIn, stretch, visibleRange } from '../shared/layout'
 import { addDays, fastiNow, formatDate, formatLength, formatTime } from '../shared/time'
 
 const slot = (startMin: number, lengthMin: number) => ({ startMin, lengthMin })
@@ -54,15 +54,44 @@ describe('nearestFit', () => {
   })
 })
 
-describe('resize', () => {
-  const others = [slot(480, 60), slot(720, 60)]
-  it('stops at neighbours', () => {
-    expect(resize(others, slot(600, 60), 'end', 900)).toEqual(slot(600, 120))
-    expect(resize(others, slot(600, 60), 'start', 300)).toEqual(slot(540, 120))
+describe('blocks that touch', () => {
+  const at = (id: string, startMin: number, lengthMin: number, more = {}) => ({ id, startMin, lengthMin, ...more })
+  const me = slot(600, 60)
+  const next = at('n', 660, 60)
+  it('share the edge between them as one grows', () => {
+    expect(stretch([next], me, 'end', 690)).toEqual({ slot: slot(600, 90), moved: [at('n', 690, 30)] })
+    expect(stretch([at('p', 540, 60)], me, 'start', 570)).toEqual({ slot: slot(570, 90), moved: [at('p', 540, 30)] })
   })
-  it('never goes below 15 minutes', () => {
-    expect(resize(others, slot(600, 60), 'end', 300)).toEqual(slot(600, 15))
-    expect(resize(others, slot(600, 60), 'start', 900)).toEqual(slot(645, 15))
+  it('go back to how they were when the drag goes back', () => {
+    expect(stretch([next], me, 'end', 660)).toEqual({ slot: me, moved: [] })
+  })
+  it('come apart when one shrinks', () => {
+    expect(stretch([next], me, 'end', 630)).toEqual({ slot: slot(600, 30), moved: [] })
+    expect(stretch([at('p', 540, 60)], me, 'start', 630)).toEqual({ slot: slot(630, 30), moved: [] })
+  })
+  it('keep 15 minutes each, then move along', () => {
+    expect(stretch([next], me, 'end', 735)).toEqual({ slot: slot(600, 135), moved: [at('n', 735, 15)] })
+    expect(stretch([next, at('m', 720, 30)], me, 'end', 735).moved).toEqual([at('n', 735, 15)].concat(at('m', 750, 15)))
+  })
+  it('never push a fixed or finished one off its time', () => {
+    for (const held of [{ ink: true }, { done: true }])
+      expect(stretch([at('n', 660, 60, held)], me, 'end', 900)).toEqual({ slot: slot(600, 105), moved: [at('n', 705, 15)] })
+  })
+  it('stop at the end of the day, and at 15 minutes', () => {
+    expect(stretch([at('n', 1680, 60)], slot(1620, 60), 'end', 2000)).toEqual({ slot: slot(1620, 105), moved: [at('n', 1725, 15)] })
+    expect(stretch([], me, 'end', 300).slot).toEqual(slot(600, 15))
+    expect(stretch([], me, 'start', 900).slot).toEqual(slot(645, 15))
+  })
+  it('leave alone those across open time until they are reached', () => {
+    expect(stretch([at('n', 720, 60)], me, 'end', 720).moved).toEqual([])
+    expect(stretch([at('n', 720, 60)], me, 'end', 735).moved).toEqual([at('n', 735, 45)])
+  })
+  it('make room for a typed time, unless one would vanish or split', () => {
+    expect(squeezeIn([next], slot(630, 60))).toEqual([at('n', 690, 30)])
+    expect(squeezeIn([next], slot(700, 60))).toEqual([at('n', 660, 40)])
+    expect(squeezeIn([next], slot(645, 90))).toBeNull()
+    expect(squeezeIn([next], slot(675, 15))).toBeNull()
+    expect(squeezeIn([next], me)).toEqual([])
   })
 })
 

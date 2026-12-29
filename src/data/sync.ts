@@ -1,6 +1,6 @@
 import { type SyncRecord, type SyncResponse, TABLES, type TableName } from '../../shared/records'
 import { api, ApiError } from './api'
-import { db } from './db'
+import { alignKinds, db } from './db'
 import { settleDay } from './store'
 
 const BATCH = 200
@@ -49,6 +49,7 @@ async function receive(res: SyncResponse, sent: SyncRecord[]) {
       if (table === 'blocks') days.add((data as unknown as { date: string }).date)
     }
     for (const d of days) await settleDay(d)
+    if (res.changes.some((c) => c.table === 'tabs' || c.table === 'activities')) await alignKinds()
     await db.settings.put({ key: 'rev', value: res.rev })
   })
 }

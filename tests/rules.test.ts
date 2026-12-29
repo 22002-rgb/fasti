@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import * as ece from 'http_ece'
 import { createECDH, randomBytes, webcrypto } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { mustToday } from '../shared/activities'
+import { goalText, padOf, savePad, sessionsOf, todoGroups } from '../shared/activities'
 import { isThinning } from '../shared/campaigns'
 import type { Activity, Block, Campaign, Checkin, Tab, Vow } from '../shared/records'
 import { momentOf, remindersBetween, reminderText } from '../shared/schedule'
@@ -55,25 +55,46 @@ describe('reminders', () => {
   })
 })
 
-describe('Must today', () => {
-  const tabs = [{ ...base, id: 'm', name: 'Must', order: 0, must: true }] as Tab[]
+describe('the tasks beside a day', () => {
+  const tabs = [{ ...base, id: 'm', name: 'To-do', order: 0, kind: 'task' }, { ...base, id: 'r', name: 'Routines', order: 1, kind: 'routine' }] as Tab[]
   const act = (id: string, dueDate: string | null = null, more: Partial<Activity> = {}) =>
     ({ ...base, id, title: id, tabId: 'm', kind: 'task', dueDate, doneAt: null, ...more }) as Activity
-  const block = (activityId: string, startMin: number, done = false) =>
-    ({ ...base, id: activityId, date: '', activityId, startMin, lengthMin: 60, done }) as Block
-  const list = (a: Activity[], b: Block[] = [], now = 600) =>
-    mustToday(a, tabs, b, '2027-01-05', now).map((x) => x.id)
-  it('puts the most urgent first and leaves out far-off, finished and other-tab items', () => {
+  const block = (activityId: string, startMin: number, done = false, date = '2027-01-05') =>
+    ({ ...base, id: activityId, date, activityId, startMin, lengthMin: 60, done }) as Block
+  const list = (a: Activity[], b: Block[] = [], now = 600) => {
+    const g = todoGroups(a, tabs, b, '2027-01-05', now)
+    return [g.due.map((x) => x.id), ...g.lists.map((l) => l.rows.map((x) => x.id)), g.planned.map((x) => x.activity.id)]
+  }
+  const routine = { kind: 'routine', tabId: 'r' } as const
+  it('puts what is due first and leaves out what is finished or far off', () => {
     expect(list([
-      act('someday'), act('friday', '2027-01-08'), act('late', '2027-01-02'),
-      act('march', '2027-03-01'), act('done', null, { doneAt: 1 }), act('other', null, { tabId: 'x' }),
-    ])).toEqual(['late', 'friday', 'someday'])
+      act('someday'), act('friday', '2027-01-08'), act('late', '2027-01-02'), act('today', '2027-01-05'),
+      act('march', '2027-03-01'), act('done', null, { doneAt: 1 }), act('gym', null, routine),
+    ])).toEqual([['late', 'today'], ['friday', 'someday'], ['gym'], []])
   })
-  it('drops an item once placed and returns it if the block passes unfinished', () => {
-    expect(list([act('gym')], [block('gym', 700)])).toEqual([])
-    expect(list([act('gym')], [block('gym', 500)])).toEqual(['gym'])
-    expect(list([act('gym')], [block('gym', 500, true)])).toEqual([])
+  it('moves a to-do to Planned once it has a time, and back if that passes', () => {
+    expect(list([act('form')], [block('form', 700)])).toEqual([[], ['form']])
+    expect(list([act('form')], [block('form', 500)])).toEqual([[], ['form'], []])
+    expect(list([act('form')], [block('form', 500, false, '2027-01-07')])).toEqual([[], ['form']])
   })
+  it('keeps routines and projects on their lists, and routines never due', () => {
+    expect(list([act('gym', '2027-01-01', routine)], [block('gym', 700)])).toEqual([[], ['gym'], []])
+    expect(list([act('ads', null, { kind: 'project' })], [block('ads', 700)])).toEqual([[], ['ads'], []])
+  })
+})
+
+it('gathers older notes, links and reminders to self onto one page', () => {
+  const old = { notes: 'Bar 32', links: [{ label: 'Score', url: 'imslp.org/x' }], message: 'You like this.', leftOff: 'page 2' } as Activity
+  expect(padOf(old)).toBe('Bar 32\nScore: https://imslp.org/x\nYou like this.\nLeft off: page 2')
+  expect(padOf({ ...old, ...savePad(padOf(old)) })).toBe(padOf(old))
+  expect(goalText({ victory: 'From memory', milestones: [{ id: '1', text: 'Hands together', done: true }] } as Campaign))
+    .toBe('From memory\n✓ Hands together')
+})
+
+it('counts what a project has taken', () => {
+  const b = (id: string, more = {}) => ({ ...base, id, activityId: 'p', lengthMin: 45, done: true, ...more }) as Block
+  expect(sessionsOf({ id: 'p' } as Activity, [b('1'), b('2'), b('3', { done: false }), b('4', { deletedAt: 1 }), b('5', { activityId: 'q' })]))
+    .toEqual({ count: 2, minutes: 90 })
 })
 
 it('flags a campaign after two full weeks under target, not before', () => {
