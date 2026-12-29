@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type FormEvent, useEffect, useState } from 'react'
 import { endOf, nearestFit, overlaps } from '../../shared/layout'
-import { dayFor, parse, type Parsed, type Part, type Repeat } from '../../shared/parse'
+import { dayFor, parse, type Parsed, type Part } from '../../shared/parse'
 import type { Activity, Block } from '../../shared/records'
-import { addDays, DAY_END, DAY_NAMES, DAY_START, dayLabel, formatLength, formatTime, SNAP, weekday } from '../../shared/time'
+import { addDays, DAY_END, DAY_START, dayLabel, formatLength, formatTime, SNAP, weekday } from '../../shared/time'
 import { newActivity } from '../cards/ActivityCard'
 import { addBlock, addRepeat } from '../data/blocks'
 import { change, dayOn } from '../data/store'
 import { type Adding, type Draft, useApp, useRows, useTabs, useWhenReady } from './app'
 import { Panel } from './Panel'
+import { repeatKey, repeatLabel, REPEATS } from './repeats'
 
 type Values = Omit<Parsed, 'title'>
 type Chosen = Partial<Values> & { ink?: boolean; routine?: boolean }
@@ -18,18 +19,6 @@ const PART: Record<keyof Values, Part> = {
 
 const STARTS = Array.from({ length: (DAY_END - DAY_START) / SNAP }, (_, i) => DAY_START + i * SNAP)
 const LENGTHS = Array.from({ length: 48 }, (_, i) => (i + 1) * SNAP)
-const EVERY = [0, 1, 2, 3, 4, 5, 6]
-const REPEATS: { key: string; label: string; value: Repeat | null }[] = [
-  { key: '', label: 'Once', value: null },
-  ...[1, 2, 3, 4].map((weeks) => ({
-    key: `${weeks}:`, label: weeks === 1 ? 'Every week' : `Every ${weeks} weeks`, value: { weeks, days: null },
-  })),
-  { key: `1:${EVERY}`, label: 'Every day', value: { weeks: 1, days: EVERY } },
-  { key: '1:0,1,2,3,4', label: 'Weekdays', value: { weeks: 1, days: [0, 1, 2, 3, 4] } },
-]
-const repeatKey = (r: Repeat | null) => (r ? `${r.weeks}:${r.days ?? ''}` : '')
-const repeatLabel = (r: Repeat) =>
-  `${r.weeks === 1 ? 'Every' : `Every ${r.weeks} weeks,`} ${r.days!.map((d) => DAY_NAMES[d]).join(', ')}`
 
 /** Each understood part is a menu, so a wrong guess is one tap to put right. */
 function Pill<T>(p: { label: string; on: boolean; value: string; options: { key: string; label: string; value: T }[]; onChange: (v: T) => void }) {

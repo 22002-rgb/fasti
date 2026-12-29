@@ -9,12 +9,12 @@ main.day {
 }
 aside {
   position: sticky;
-  top: 6.4rem;
+  top: calc(var(--bar, 5.6rem) + 0.4rem);
   align-self: start;
   display: grid;
   align-content: start;
   gap: 1.75rem;
-  max-height: calc(100dvh - 7rem);
+  max-height: calc(100dvh - var(--bar, 5.6rem) - 1rem);
   padding: 0.2rem 0.25rem 1rem;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -48,9 +48,15 @@ aside h2 {
   font-size: 0.72rem;
   line-height: 1.2;
 }
-.lane {
+.lanes {
   position: absolute;
   inset: 0 0 0 52px;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.lane {
+  position: relative;
 }
 .open {
   position: absolute;
@@ -154,7 +160,7 @@ aside h2 {
   width: 44px;
   height: auto;
 }
-.block .circle i {
+.block .circle:not([aria-checked='true']) i {
   background: #fff;
 }
 .block[data-size='tiny'] .circle i {
@@ -188,7 +194,7 @@ aside h2 {
 }
 .now {
   position: absolute;
-  inset-inline: 0;
+  inset-inline: -52px 0;
   z-index: 4;
   border-top: 1.5px solid var(--oxblood);
   pointer-events: none;

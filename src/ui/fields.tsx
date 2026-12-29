@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { gaps, type Slot, WHOLE_DAY } from '../../shared/layout'
 import { formatLength, formatTime, SNAP } from '../../shared/time'
 
@@ -113,15 +113,6 @@ export function Choice<T extends string | number>(p: {
 }
 
 const LENGTHS = Array.from({ length: 48 }, (_, i) => (i + 1) * SNAP)
-export const LengthChoice = (p: { label?: string; value: number; onChange: (v: number) => void }) => (
-  <Choice
-    label={p.label ?? 'Length'}
-    value={p.value}
-    options={LENGTHS.map((l) => ({ value: l, label: formatLength(l) }))}
-    onChange={p.onChange}
-  />
-)
-
 const COMMON = [15, 30, 45, 60, 90, 120]
 /** Common lengths are one tap; the menu holds the rest, up to what fits. */
 export function LengthField(p: { label?: string; value: number; most?: number; onChange: (v: number) => void }) {
@@ -150,7 +141,7 @@ export function LengthField(p: { label?: string; value: number; most?: number; o
 }
 
 /** Start and length, offering only what fits around the other blocks. */
-export function TimeFields(p: { others: Slot[]; slot: Slot; onChange: (s: Partial<Slot>) => void }) {
+export function TimeFields(p: { others: Slot[]; slot: Slot; onChange: (s: Partial<Slot>) => void; children?: ReactNode }) {
   const open = gaps(p.others, WHOLE_DAY)
   const starts: number[] = []
   for (const g of open)
@@ -158,12 +149,15 @@ export function TimeFields(p: { others: Slot[]; slot: Slot; onChange: (s: Partia
   const until = open.find((g) => g.from <= p.slot.startMin && p.slot.startMin < g.to)?.to ?? 0
   return (
     <>
-      <Choice
-        label="Starts"
-        value={p.slot.startMin}
-        options={starts.map((m) => ({ value: m, label: formatTime(m) }))}
-        onChange={(startMin) => p.onChange({ startMin })}
-      />
+      <div className="pair">
+        {p.children}
+        <Choice
+          label="Starts"
+          value={p.slot.startMin}
+          options={starts.map((m) => ({ value: m, label: formatTime(m) }))}
+          onChange={(startMin) => p.onChange({ startMin })}
+        />
+      </div>
       <LengthField value={p.slot.lengthMin} most={until - p.slot.startMin} onChange={(lengthMin) => p.onChange({ lengthMin })} />
     </>
   )

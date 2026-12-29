@@ -47,7 +47,7 @@ export function useWide() {
 export type CardRef =
   | { kind: 'block'; id: string; date: string }
   | { kind: 'activity' | 'left-off' | 'due'; id: string }
-  | { kind: 'repeat'; id: string; label: string; date: string; removed: boolean }
+  | { kind: 'repeat'; id: string; label: string; date: string; removed: boolean; movedTo?: { id: string; date: string } }
   | { kind: 'mark'; habitId: string; time: number; date: string }
   | { kind: 'habit'; id: string | null }
   | { kind: 'habits' | 'day'; date: string }

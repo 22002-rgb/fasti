@@ -83,7 +83,14 @@ test('drags, finds the nearest gap, and undoes', async ({ page }) => {
 test('resizes by the edge and stops at a neighbour', async ({ page }) => {
   await add(page, 'Work', '12pm', '2h')
   await add(page, 'Piano', '10am', '1h')
-  if (test.info().project.name === 'phone') await body(page, 'Piano').tap()
+  if (test.info().project.name === 'phone') {
+    await body(page, 'Piano').tap()
+    // Opening the card leaves both edges in reach above it.
+    await expect.poll(() => block(page, 'Piano').locator('.handle').evaluateAll((all) => all.map((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    }))).toEqual([true, true])
+  }
   await dragBy(page, block(page, 'Piano').locator('.handle.end'), 2 * pxPer15(page), 0)
   await expect(body(page, 'Piano')).toHaveAccessibleName(/10am to 11:30am/)
   await dragBy(page, block(page, 'Piano').locator('.handle.end'), 9 * pxPer15(page), 0)
@@ -160,8 +167,9 @@ test('days are separate, and undo returns to the day it changed', async ({ page 
 
 test('hours can be changed and stretch for late blocks', async ({ page }) => {
   await page.getByRole('button', { name: 'Day options' }).click()
-  const panel = page.getByRole('region', { name: 'Day options' })
-  await panel.getByLabel('To').selectOption('9pm')
+  const panel = page.locator('.panel')
+  await panel.getByText('Templates and hours').click()
+  await panel.getByRole('combobox', { name: 'To', exact: true }).selectOption('9pm')
   await expect(page.locator('.hour').last()).toHaveText('9pm')
   await panel.getByRole('button', { name: 'Close' }).click()
   await add(page, 'Film', '11pm', '2h')

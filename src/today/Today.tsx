@@ -1,20 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { type PointerEvent, useLayoutEffect, useRef, useState } from 'react'
+import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { todoGroups } from '../../shared/activities'
-import { endOf, type Slot, visibleRange } from '../../shared/layout'
+import { endOf, visibleRange } from '../../shared/layout'
 import type { Block } from '../../shared/records'
 import { addDays, formatDate, formatTime, weekday } from '../../shared/time'
 import { useBlockActions } from '../cards/BlockCard'
-import { addBlock, blockFrom } from '../data/blocks'
+import { Timeline } from '../plan/Timeline'
+import { useBlockDrag } from '../plan/useBlockDrag'
 import { DEFAULT_HOURS, getHours } from '../data/prefs'
 import { dayOn } from '../data/store'
 import { useApp, useRows, useTabs, useWide } from '../ui/app'
 import { Icon } from '../ui/Icon'
 import { Bar } from '../ui/Shell'
 import { DueNow, Habits, useTally } from './Habits'
-import { Timeline } from './Timeline'
 import { Todo } from './Todo'
-import { type DragMode, type Source, useBlockDrag } from './useBlockDrag'
 
 const NONE: Block[] = []
 
@@ -37,12 +36,12 @@ function NowNext({ blocks, minute }: { blocks: Block[]; minute: number }) {
 }
 
 export function Today() {
-  const { now, date, goDay, run, open, card, add, draft } = useApp()
+  const { now, date, goDay, open, card, add, draft } = useApp()
   const isToday = date === now.date
   const [trayUp, setTrayUp] = useState(false)
   const wide = useWide()
   const pxPerMin = wide ? 16 / 15 : 20 / 15
-  const { edit, toggleDone } = useBlockActions()
+  const { drop, toggleDone } = useBlockActions()
   const tally = useTally(date)
 
   const loaded = useLiveQuery(async () => ({ date, ...(await dayOn(date)) }), [date])
@@ -67,15 +66,8 @@ export function Today() {
     // Only when a different day appears, not as the clock moves.
   }, [date, ready])
 
-  const drop = async (source: Source, slot: Slot, mode: DragMode) => {
-    if (source.startMin === null) {
-      const a = activities.find((x) => x.id === source.id)
-      return a ? run(addBlock(blockFrom(a, date, slot.startMin, slot.lengthMin))) : false
-    }
-    const b = blocks.find((x) => x.id === source.id)
-    return b ? edit(b, slot, mode === 'move' ? 'Moved' : 'Resized') : false
-  }
-  const dragging = useBlockDrag({ timeline, blocks, range, pxPerMin, onDrop: drop })
+  const columns = useMemo(() => [{ date, blocks }], [date, blocks])
+  const dragging = useBlockDrag({ timeline, columns, range, pxPerMin, onDrop: (s, to, mode) => drop(s, to, mode, blocks, activities) })
   const ghost = dragging.drag?.ghost
 
   /** On the phone the list follows a flick up or down as well as a tap. */
@@ -123,18 +115,17 @@ export function Today() {
               key={date}
               timeline={timeline}
               dragging={dragging}
-              blocks={blocks}
+              columns={columns}
               range={range}
               pxPerMin={pxPerMin}
-              now={isToday ? now.minute : null}
-              past={date < now.date}
+              now={now}
               selectedId={card?.kind === 'block' ? card.id : null}
               draft={shownDraft}
-              onOpen={(id) => {
+              onOpen={(b) => {
                 setTrayUp(false)
-                open({ kind: 'block', id, date })
+                open({ kind: 'block', id: b.id, date })
               }}
-              onPick={(slot, gap) => {
+              onPick={(_, slot, gap) => {
                 setTrayUp(false)
                 add({ date, slot, gap })
               }}

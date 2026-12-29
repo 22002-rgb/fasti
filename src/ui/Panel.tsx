@@ -35,6 +35,8 @@ export function Panel(p: {
   bare?: boolean
   /** Sits near the top of the screen instead of beside something. */
   centred?: boolean
+  /** Stays low on a phone, so the day above it can still be seen and dragged. */
+  low?: boolean
 }) {
   const box = useRef<HTMLElement>(null)
   const close = useRef(p.onClose)
@@ -124,6 +126,7 @@ export function Panel(p: {
       aria-label={p.title}
       tabIndex={-1}
       data-centred={p.centred ? '' : undefined}
+      data-low={p.low ? '' : undefined}
     >
       <div className="panel-head" onPointerDown={swipe}>
         {!p.bare && <h2>{p.title}</h2>}
