@@ -1,3 +1,4 @@
+import { REMINDERS } from '../../shared/schedule'
 import type { Repeat } from '../../shared/parse'
 import { DAY_NAMES } from '../../shared/time'
 
@@ -15,3 +16,8 @@ export const repeatKey = (r: Repeat | null) => (r ? `${r.weeks}:${r.days ?? ''}`
 export const repeatLabel = (r: Repeat) =>
   REPEATS.find((x) => x.value?.days && x.key === repeatKey(r))?.label
   ?? `${r.weeks === 1 ? 'Every' : `Every ${r.weeks} weeks,`} ${r.days!.map((d) => DAY_NAMES[d]).join(', ')}`
+
+const before = (m: number) =>
+  m === 0 ? 'At the start' : m === 1440 ? '1 day before' : m === 60 ? '1 hour before' : m > 60 ? `${m / 60} hours before` : `${m} min before`
+export const REMINDER_CHOICES: { value: number | null; label: string }[] =
+  [{ value: null, label: 'No reminder' }, ...REMINDERS.map((value) => ({ value, label: before(value) }))]

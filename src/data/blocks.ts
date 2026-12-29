@@ -1,6 +1,6 @@
 import { gaps, nearestFit, overlaps, type Slot } from '../../shared/layout'
 import { cycleWeek, FOREVER, occurrenceId, originOf, seriesOf } from '../../shared/ordo'
-import type { Activity, Block, Cycle, CycleItem, PlanItem } from '../../shared/records'
+import type { Activity, Block, Campaign, Cycle, CycleItem, PlanItem } from '../../shared/records'
 import { addDays, DAY_END, dayLabel, daysBetween, formatTime, shortDate, SNAP, weekday } from '../../shared/time'
 import { db } from './db'
 import { blocksOn, change, type Tx } from './store'
@@ -15,8 +15,8 @@ export const addBlock = (fields: BlockFields) =>
     await tx.add('blocks', fields)
   })
 
-const fieldsOf = ({ date, startMin, lengthMin, label, activityId, ink, done }: Block): BlockFields =>
-  ({ date, startMin, lengthMin, label, activityId, ink, done })
+const fieldsOf = ({ date, startMin, lengthMin, label, activityId, ink, remind, done }: Block): BlockFields =>
+  ({ date, startMin, lengthMin, label, activityId, ink, remind, done })
 
 const isSaved = async (id: string) => (await db.blocks.get(id))?.deletedAt === null
 
@@ -128,7 +128,7 @@ export const applyFromNow = (id: string, removed: boolean, movedTo?: string) => 
     if (!row || !cycle) return
     const fields = {
       startMin: row.startMin, lengthMin: row.lengthMin, label: row.label,
-      ink: row.ink, activityId: row.activityId,
+      ink: row.ink, activityId: row.activityId, remind: row.remind,
     }
     if (origin.kind === 'template') {
       const template = (await db.templates.toArray()).find((t) => t.items.some((i) => i.id === origin.itemId))
@@ -192,10 +192,19 @@ export const setActivityDone = (a: Activity, done: boolean, date: string) =>
     await tx.patch('activities', a.id, { doneAt: done ? Date.now() : null })
   })
 
+/** Counts a plain block towards a goal, by giving it a routine of its own there. */
+export const linkGoal = (block: Block, goal: Campaign, routine: Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'>) =>
+  change(`${block.label} counts towards ${goal.title}`, block.date, async (tx) => {
+    const same = (await db.activities.toArray()).find((a) =>
+      a.deletedAt === null && a.doneAt === null && a.campaignId === goal.id && a.title.toLowerCase() === block.label.toLowerCase())
+    const activityId = same?.id ?? await tx.add('activities', { ...routine, campaignId: goal.id, defaultLength: block.lengthMin })
+    await patchBlock(tx, block, { activityId })
+  })
+
 const linesFor = (fields: BlockFields, days: number[]): CycleItem[] => {
-  const { startMin, lengthMin, label, ink, activityId } = fields
+  const { startMin, lengthMin, label, ink, activityId, remind } = fields
   return days.map((weekday) => ({
-    id: crypto.randomUUID(), startMin, lengthMin, label, ink, activityId, week: 0, weekday, from: null, until: null,
+    id: crypto.randomUUID(), startMin, lengthMin, label, ink, activityId, remind, week: 0, weekday, from: null, until: null,
   }))
 }
 

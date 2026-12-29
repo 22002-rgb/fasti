@@ -1,5 +1,6 @@
 import type { Activity, Block, Campaign } from './records'
-import { addDays, mondayOf } from './time'
+import { endOf } from './layout'
+import { addDays, daysBetween, formatLength, mondayOf } from './time'
 
 /** Finished minutes per week (keyed by its Monday) for one campaign. */
 export function weeklyMinutes(campaign: Campaign, activities: Activity[], blocks: Block[]) {
@@ -11,6 +12,27 @@ export function weeklyMinutes(campaign: Campaign, activities: Activity[], blocks
     weeks.set(week, (weeks.get(week) ?? 0) + b.lengthMin)
   }
   return weeks
+}
+
+/** Minutes finished, and still ahead, among the blocks given. */
+export function progress(campaign: Campaign, activities: Activity[], blocks: Block[], now: { date: string; minute: number }) {
+  const mine = new Set(activities.filter((a) => a.campaignId === campaign.id).map((a) => a.id))
+  let done = 0
+  let planned = 0
+  for (const b of blocks) {
+    if (!b.activityId || !mine.has(b.activityId)) continue
+    if (b.done) done += b.lengthMin
+    else if (b.date > now.date || (b.date === now.date && endOf(b) > now.minute)) planned += b.lengthMin
+  }
+  return { done, planned }
+}
+
+/** What an achieved goal took, such as "41h across 96 days". */
+export function record(campaign: Campaign, weeks: Map<string, number>) {
+  const minutes = [...weeks.values()].reduce((n, m) => n + m, 0)
+  const days = daysBetween(campaign.startDate, campaign.closedOn ?? campaign.startDate) + 1
+  const span = `${days} ${days === 1 ? 'day' : 'days'}`
+  return minutes ? `${formatLength(minutes)} across ${span}` : span
 }
 
 /** Thinning means both of the last two full weeks fell short of the target. */

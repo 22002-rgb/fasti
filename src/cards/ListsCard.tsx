@@ -1,4 +1,5 @@
 import type { Tab } from '../../shared/records'
+import { db } from '../data/db'
 import { change } from '../data/store'
 import { useApp, useRows, useTabs } from '../ui/app'
 import { AddLine, Panel, SavedText } from '../ui/fields'
@@ -42,8 +43,11 @@ export function ListsCard({ onClose }: { onClose: () => void }) {
       <AddLine
         label="New list"
         onAdd={(name) =>
-          void run(change(`Added ${name}`, null, (tx) =>
-            tx.add('tabs', { name, must: false, order: Math.max(0, ...tabs.map((t) => t.order)) + 1 })))}
+          void run(change(`Added ${name}`, null, async (tx) => {
+            // Read afresh, as Enter can come before this card has loaded.
+            const last = Math.max(0, ...(await db.tabs.toArray()).map((t) => t.order))
+            return tx.add('tabs', { name, must: false, order: last + 1 })
+          }))}
       />
     </Panel>
   )

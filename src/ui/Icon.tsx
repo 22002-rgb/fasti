@@ -15,6 +15,7 @@ const PATHS = {
   repeat: 'M5 11V9.5a3 3 0 0 1 3-3h10M15.5 4L18 6.5 15.5 9M19 13v1.5a3 3 0 0 1-3 3H6M8.5 20L6 17.5 8.5 15',
   place: 'M4 6h16M4 18h16M12 9.5v5M9.5 12h5',
   trash: 'M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7',
+  bell: 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5M4.5 16.5h15M10.5 19.5h3',
   check: 'M5 12.5l4.5 4.5L19 7.5',
 } as const
 export type IconName = keyof typeof PATHS

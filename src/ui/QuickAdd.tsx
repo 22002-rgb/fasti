@@ -5,14 +5,15 @@ import { dayFor, parse, type Parsed, type Part } from '../../shared/parse'
 import type { Activity, Block } from '../../shared/records'
 import { addDays, DAY_END, DAY_START, dayLabel, formatLength, formatTime, SNAP, weekday } from '../../shared/time'
 import { newActivity } from '../cards/ActivityCard'
+import { useIsMust } from '../cards/ReminderField'
 import { addBlock, addRepeat } from '../data/blocks'
 import { change, dayOn } from '../data/store'
 import { type Adding, type Draft, useApp, useRows, useTabs, useWhenReady } from './app'
 import { Panel } from './Panel'
-import { repeatKey, repeatLabel, REPEATS } from './repeats'
+import { REMINDER_CHOICES, repeatKey, repeatLabel, REPEATS } from './repeats'
 
 type Values = Omit<Parsed, 'title'>
-type Chosen = Partial<Values> & { ink?: boolean; routine?: boolean }
+type Chosen = Partial<Values> & { ink?: boolean; routine?: boolean; remind?: number | null }
 const PART: Record<keyof Values, Part> = {
   date: 'date', startMin: 'time', lengthMin: 'length', tabId: 'list', repeat: 'repeat',
 }
@@ -47,6 +48,7 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
     ...(from.tabId && { tabId: from.tabId }),
     ...(from.due && { date: from.due }),
   }))
+  const isMust = useIsMust()
   const [problem, setProblem] = useState<string | null>(null)
 
   const read = (t: string, c: Chosen) => {
@@ -102,13 +104,14 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
 
   const show = date && date !== base ? { label: 'Show', run: () => goDay(date) } : undefined
   const saveBlock = async (a: Activity | undefined, label: string) => {
+    const must = isMust(a?.id ?? null)
     // Enter can come before the preview has loaded, so the day is read afresh.
     const at = slotIn((await dayOn(date!)).blocks)
     if (!at) {
       setProblem('No gap that long on this day.')
       return false
     }
-    const fields = { ...at, label, activityId: a?.id ?? null, ink, done: false }
+    const fields = { ...at, label, activityId: a?.id ?? null, ink, remind: must ? null : chosen.remind ?? null, done: false }
     return run(v.repeat ? addRepeat(fields, v.repeat.weeks, v.repeat.days ?? [weekday(at.date)]) : addBlock(fields), show)
   }
   const submit = useWhenReady(savedTabs !== undefined && activities !== undefined, async () => {
@@ -191,6 +194,12 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
                 options={[{ key: '', label: 'Flexible', value: false }, { key: 'ink', label: 'Fixed', value: true }]}
                 onChange={(i) => pick({ ink: i })}
               />
+              {!isMust(known?.id ?? null) && (
+                <Pill
+                  label="Reminder" on={chosen.remind != null} value={String(chosen.remind ?? null)}
+                  options={REMINDER_CHOICES.map((r) => ({ key: String(r.value), ...r }))} onChange={(remind) => pick({ remind })}
+                />
+              )}
             </>
           ) : tab && (
             <>

@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { TABLES } from '../../shared/records'
 import { api, ApiError } from '../data/api'
 import { db } from '../data/db'
+import { allowPush, type PushState, pushState, stopPush, testPush } from '../data/push'
 import { isSignedIn, onSyncState, signedIn, signOut, sync, syncState, unsentCount } from '../data/sync'
 import { useApp } from '../ui/app'
 import { Bar } from '../ui/Shell'
@@ -52,13 +53,8 @@ function Codes({ codes, onSaved }: { codes: string[]; onSaved: () => void }) {
 
 function Notifications() {
   const { say } = useApp()
-  const [state, setState] = useState<'unknown' | 'none' | 'off' | 'on' | 'blocked'>('unknown')
-  const check = async () => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return setState('none')
-    if (Notification.permission === 'denied') return setState('blocked')
-    const reg = await navigator.serviceWorker.getRegistration()
-    setState((await reg?.pushManager.getSubscription()) ? 'on' : 'off')
-  }
+  const [state, setState] = useState<PushState | null>(null)
+  const check = async () => setState(await pushState())
   useEffect(() => void check(), [])
   const attempt = async (work: () => Promise<unknown>) => {
     try {
@@ -68,33 +64,17 @@ function Notifications() {
     }
     await check()
   }
-  const allow = () =>
-    attempt(async () => {
-      if ((await Notification.requestPermission()) !== 'granted') return
-      const reg = await navigator.serviceWorker.ready
-      const { key } = await api<{ key: string }>('push/key')
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
-      await api('push/subscribe', { subscription: sub.toJSON() })
-      await api('push/test', {})
-    })
-  const stop = () =>
-    attempt(async () => {
-      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
-      if (!sub) return
-      await api('push/unsubscribe', { endpoint: sub.endpoint })
-      await sub.unsubscribe()
-    })
   return (
     <section className="box" aria-label="Notifications">
       <h2>Notifications</h2>
-      <p>One at each habit check-in, in the time zone of the device you used last.</p>
+      <p>For habit check-ins, and any block you give a reminder. Must items never notify.</p>
       {state === 'none' && <p>This browser cannot receive them. On a phone, install Fasti to the home screen first.</p>}
       {state === 'blocked' && <p>They are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
-      {state === 'off' && <button type="button" className="primary" onClick={() => void allow()}>Allow on this device</button>}
+      {state === 'off' && <button type="button" className="primary" onClick={() => void attempt(allowPush)}>Allow on this device</button>}
       {state === 'on' && (
         <>
-          <button type="button" onClick={() => void attempt(() => api('push/test', {}))}>Send a test</button>{' '}
-          <button type="button" onClick={() => void stop()}>Stop on this device</button>
+          <button type="button" onClick={() => void attempt(testPush)}>Send a test</button>{' '}
+          <button type="button" onClick={() => void attempt(stopPush)}>Stop on this device</button>
         </>
       )}
     </section>

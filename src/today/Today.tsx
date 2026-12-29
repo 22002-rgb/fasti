@@ -18,19 +18,20 @@ import { Todo } from './Todo'
 const NONE: Block[] = []
 
 /** What to do now and what follows, in one line. */
-function NowNext({ blocks, minute }: { blocks: Block[]; minute: number }) {
+function NowNext({ blocks, minute, sunday }: { blocks: Block[]; minute: number; sunday: boolean }) {
   const { open } = useApp()
   const current = blocks.find((b) => b.startMin <= minute && endOf(b) > minute)
   const next = blocks.find((b) => b.startMin > minute)
-  if (!current && !next) return null
+  if (!current && !next && !sunday) return null
   const link = (b: Block) => (
     <button type="button" onClick={() => open({ kind: 'block', id: b.id, date: b.date })}>{b.label}</button>
   )
   return (
     <p className="now-next">
       {current ? <span><b>Now</b> {link(current)} until {formatTime(endOf(current))}</span>
-        : <span><b>Free</b> until {formatTime(next!.startMin)}</span>}
+        : next && <span><b>Free</b> until {formatTime(next.startMin)}</span>}
       {next && <span><b>Next</b> {link(next)} {formatTime(next.startMin)}</span>}
+      {sunday && <a href="#review">Review the week</a>}
     </p>
   )
 }
@@ -85,7 +86,7 @@ export function Today() {
         title={formatDate(date)}
         below={(
           <>
-            {isToday && <NowNext blocks={blocks} minute={now.minute} />}
+            {isToday && <NowNext blocks={blocks} minute={now.minute} sunday={weekday(date) === 6} />}
             {!wide && isToday && <DueNow />}
           </>
         )}
@@ -104,7 +105,6 @@ export function Today() {
       </Bar>
       <main className="day" data-panel={card || shownDraft ? '' : undefined} data-lifting={ghost ? '' : undefined}>
         <div>
-          {isToday && weekday(date) === 6 && <p className="line"><a href="#review">Look back on the week</a></p>}
           {day && day.clashes.length > 0 && (
             <p className="line" role="alert">
               No room for {day.clashes.map((c) => c.label).join(', ')}: another block is there.

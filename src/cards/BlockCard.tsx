@@ -1,15 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { nearestFit, type Slot } from '../../shared/layout'
-import type { Activity, Block } from '../../shared/records'
+import type { Activity, Block, Campaign } from '../../shared/records'
 import { originOf } from '../../shared/ordo'
-import { addBlock, applyFromNow, blockFrom, changeBlock, deleteBlock, idAfterMove, moveBlock, setDone } from '../data/blocks'
+import { addBlock, applyFromNow, blockFrom, changeBlock, deleteBlock, idAfterMove, linkGoal, moveBlock, setDone } from '../data/blocks'
 import { blocksOn } from '../data/store'
-import { useApp, useRows } from '../ui/app'
+import { useApp, useRows, useTabs } from '../ui/app'
 import { Choice, InkField, Panel, SavedText, TimeFields } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { addDays, dayLabel } from '../../shared/time'
 import type { DragMode, Source } from '../plan/useBlockDrag'
-import { leftOff, More, PastSelf, Tick } from './ActivityCard'
+import { leftOff, More, newActivity, PastSelf, Tick } from './ActivityCard'
+import { ReminderField } from './ReminderField'
 import { RepeatField } from './RepeatField'
 
 /** Everything that can happen to a block, the same from every screen. */
@@ -33,6 +34,7 @@ export function useBlockActions() {
     return id
   }
   return {
+    askRepeat,
     edit,
     move,
     /** Something let go on the timeline: a to-do from the list, or a block moved or resized. */
@@ -57,13 +59,21 @@ export function useBlockActions() {
 
 /** Changes save as you make them, and each can be undone. */
 export function BlockCard(p: { id: string; date: string; onClose: () => void }) {
-  const { now, open, say } = useApp()
+  const { now, open, say, run } = useApp()
   const blocks = useLiveQuery(() => blocksOn(p.date), [p.date])
   const activities = useRows('activities')
-  const { edit, move, remove, toggleDone } = useBlockActions()
+  const { edit, move, remove, toggleDone, askRepeat } = useBlockActions()
+  const campaigns = useRows('campaigns') ?? []
+  const tabs = useTabs() ?? []
   const block = blocks?.find((b) => b.id === p.id)
   if (!block || !blocks) return null
   const activity = activities?.find((a) => a.id === block.activityId)
+  const goals = campaigns.filter((c) => c.status === 'active')
+  const tab = tabs.find((t) => !t.must) ?? tabs[0]
+  /** Its hours count towards the goal once it is finished. */
+  const count = async (goal: Campaign) => {
+    if (await run(linkGoal(block, goal, newActivity(block.label, tab.id, false)))) askRepeat(block)
+  }
   const goTo = async (date: string) => {
     const startMin = nearestFit(await blocksOn(date), block.startMin, block.lengthMin)
     if (startMin === null) return say('No gap that long on that day.')
@@ -87,9 +97,18 @@ export function BlockCard(p: { id: string; date: string; onClose: () => void }) 
         >
           <Choice label="Day" value={block.date} options={dates.map((d) => ({ value: d, label: dayLabel(d, now.date) }))} onChange={(d) => void goTo(d)} />
         </TimeFields>
-        <RepeatField block={block} />
+        <RepeatField block={block}>
+          <ReminderField block={block} onChange={(remind) => void edit(block, { remind }, 'Changed')} />
+        </RepeatField>
         <InkField name="ink" ink={block.ink} onChange={(ink) => void edit(block, { ink }, 'Changed')} />
-        {activity && <More key={activity.id} activity={activity} />}
+        {activity ? <More key={activity.id} activity={activity} /> : goals.length > 0 && tab && (
+          <Choice
+            label="Goal"
+            value=""
+            options={[{ value: '', label: 'None' }, ...goals.map((c) => ({ value: c.id, label: c.title }))]}
+            onChange={(id) => void count(goals.find((c) => c.id === id)!)}
+          />
+        )}
         <div className="card-foot">
           <span />
           <button type="button" onClick={() => void remove(block)}><Icon name="trash" />Delete</button>

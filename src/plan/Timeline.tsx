@@ -5,6 +5,7 @@ import { formatDate, formatLength, formatTime, SNAP } from '../../shared/time'
 import { justDismissed } from '../ui/Panel'
 import { Tick } from '../cards/ActivityCard'
 import type { Draft } from '../ui/app'
+import { Icon } from '../ui/Icon'
 import type { Column, useBlockDrag } from './useBlockDrag'
 
 interface Props {
@@ -189,13 +190,14 @@ function Lane(p: Props & { column: Column }) {
                 className="body"
                 onPointerDown={(e) => begin(e, b, 'move')}
                 onClick={() => !suppressClick.current && p.onOpen(b)}
-                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}. Edit`}
+                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${typeof b.remind === 'number' ? ', reminder on' : ''}. Edit`}
               >
                 <span className="label">{b.label}</span>
                 <span className="when">
                   {dragged?.noRoom
                     ? 'No room'
                     : `${formatTime(told.startMin)} · ${formatLength(told.lengthMin)}`}
+                  {typeof b.remind === 'number' && <Icon name="bell" />}
                 </span>
               </button>
               <Tick label={b.label} done={b.done} onToggle={() => p.onToggleDone(b)} />

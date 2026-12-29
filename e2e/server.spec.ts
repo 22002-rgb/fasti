@@ -127,11 +127,31 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
     table: 'vows',
     data: { id, name: id, times: [time], startCount: 0, active: true, updatedAt: Date.now(), deletedAt: null },
   })
-  const sent = await post(b, 'sync', { since: 0, changes: [vow('No games'), vow('No scrolling')], timeZone: 'UTC' })
+  // Blocks that ask for a reminder due at the same moment: one saved, one repeating, one on a Must list.
+  const stamp = { updatedAt: Date.now(), deletedAt: null }
+  const today = new Date(soon.getTime() - (time >= 1440 ? 86_400_000 : 0)).toISOString().slice(0, 10)
+  const plan = (label: string, activityId: string | null = null) =>
+    ({ id: label, label, startMin: time + 10, lengthMin: 60, ink: true, remind: 10, activityId })
+  const changes = [
+    vow('No games'), vow('No scrolling'),
+    { table: 'blocks', data: { ...plan('Dentist'), date: today, done: false, ...stamp } },
+    { table: 'cycles', data: {
+      id: 'swim', name: 'Swim', weeks: 1, startDate: '2020-01-06', endDate: '2099-12-31', templates: {}, ...stamp,
+      items: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ ...plan('Swim'), id: `s${weekday}`, startMin: time + 400, remind: 400, week: 0, weekday, from: null, until: null })),
+    } },
+    { table: 'tabs', data: { id: 'musts', name: 'Musts', order: 9, must: true, ...stamp } },
+    { table: 'activities', data: { id: 'tax', title: 'Tax', tabId: 'musts', kind: 'task', defaultLength: 60, dueDate: null, doneAt: null, ...stamp } },
+    { table: 'blocks', data: { ...plan('Tax', 'tax'), startMin: time + 130, remind: 130, date: today, done: false, ...stamp } },
+  ]
+  const sent = await post(b, 'sync', { since: 0, changes, timeZone: 'UTC' })
   expect(sent.status).toBe(200)
   await desk.close()
   await hand.close()
-  await expect.poll(() => got.length, { timeout: 80_000 }).toBe(1)
-  expect(JSON.parse(got[0]).body).toBe('No games, No scrolling')
+  await expect.poll(() => got.length, { timeout: 80_000 }).toBeGreaterThanOrEqual(3)
+  // Long enough for a wrong fourth to turn up.
+  await new Promise((ok) => setTimeout(ok, 1500))
+  const notices = got.map((g) => JSON.parse(g) as { title: string; body: string })
+  expect(notices.map((n) => n.title).filter((t) => !t.endsWith('check-in')).sort()).toEqual(['Dentist', 'Swim'])
+  expect(notices.find((n) => n.title.endsWith('check-in'))!.body).toBe('No games, No scrolling')
   service.close()
 })

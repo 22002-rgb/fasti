@@ -57,8 +57,8 @@ export function Agenda({ days }: { days: Day[] }) {
             <ul>
               {d.blocks.map((b) => (
                 <li key={b.id} data-done={b.done ? '' : undefined} data-ink={b.ink ? '' : undefined}>
-                  <button type="button" className="agenda-block" aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}. Edit`} onClick={() => open({ kind: 'block', id: b.id, date: d.date })}>
-                    <time>{formatTime(b.startMin)}</time><i /><span>{b.label}</span><small>{formatLength(b.lengthMin)}</small>
+                  <button type="button" className="agenda-block" aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${typeof b.remind === 'number' ? ', reminder on' : ''}. Edit`} onClick={() => open({ kind: 'block', id: b.id, date: d.date })}>
+                    <time>{formatTime(b.startMin)}</time><i /><span>{b.label}</span><small>{typeof b.remind === 'number' && <Icon name="bell" />}{formatLength(b.lengthMin)}</small>
                   </button>
                   <Tick label={b.label} done={b.done} onToggle={() => void toggleDone(b)} />
                 </li>

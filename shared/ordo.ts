@@ -63,7 +63,7 @@ export function repeatsOf(block: Block, cycles: Cycle[]): Repeats | null {
 
 const toBlock = (item: PlanItem, id: string, date: string): Block => ({
   id, date, startMin: item.startMin, lengthMin: item.lengthMin, label: item.label,
-  activityId: item.activityId, ink: item.ink, done: false, updatedAt: 0, deletedAt: null,
+  activityId: item.activityId, ink: item.ink, remind: item.remind, done: false, updatedAt: 0, deletedAt: null,
 })
 
 const runsOn = (i: CycleItem, week: number, date: string) =>
