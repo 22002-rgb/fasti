@@ -7,11 +7,20 @@ import { db } from '../data/db'
 import { isSignedIn, onSyncState, signedIn, signOut, sync, syncState, unsentCount } from '../data/sync'
 import { useApp } from '../ui/app'
 
-const plainError = (e: unknown) =>
-  e instanceof ApiError ? e.message
-  : e instanceof Error && e.name === 'NotAllowedError' ? 'The passkey request was cancelled or timed out.'
-  : e instanceof TypeError ? 'No connection to the server. Please try again when online.'
-  : 'That did not work. Please try again.'
+/** Browsers name these errors. The passkey library keeps the browser's own name. */
+const PASSKEY_ERRORS: Record<string, string> = {
+  InvalidStateError: 'This device already has your passkey. Press "Sign in with your passkey".',
+  NotAllowedError: 'The passkey request was cancelled or timed out.',
+  AbortError: 'The passkey request was cancelled or timed out.',
+  ConstraintError: 'This device needs a screen lock, such as a PIN or fingerprint, before it can hold a passkey.',
+  NotSupportedError: 'This browser or device cannot make a passkey for Fasti.',
+  TypeError: 'No connection to the server. Please try again when online.',
+}
+const plainError = (e: unknown) => {
+  if (e instanceof ApiError) return e.message
+  const name = e instanceof Error ? e.name : 'unknown'
+  return PASSKEY_ERRORS[name] ?? `That did not work (${name}). Please try again.`
+}
 
 async function register(code?: string) {
   const options = await api<any>('auth/register/start', { code })
@@ -92,7 +101,6 @@ function Notifications() {
 }
 
 export function Settings() {
-  const { say } = useApp()
   const inside = useLiveQuery(isSignedIn)
   const state = useSyncExternalStore(onSyncState, syncState)
   const [claimed, setClaimed] = useState<boolean | null>(null)
@@ -100,6 +108,7 @@ export function Settings() {
   const [link, setLink] = useState<{ code: string; minutes: number } | null>(null)
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const [leaving, setLeaving] = useState<number | null>(null)
 
   useEffect(() => {
@@ -108,10 +117,11 @@ export function Settings() {
 
   const attempt = async (work: () => Promise<unknown>) => {
     setBusy(true)
+    setProblem(null)
     try {
       await work()
     } catch (e) {
-      say(plainError(e))
+      setProblem(plainError(e))
     } finally {
       setBusy(false)
     }
@@ -135,10 +145,11 @@ export function Settings() {
   return (
     <>
       <header className="bar"><h1>Settings</h1></header>
-      <main className="page">
+      <main className="page" data-keep={busy || codes || link || typed ? '' : undefined}>
         {codes && <Codes codes={codes} onSaved={() => setCodes(null)} />}
         <section className="box" aria-label="Sync">
           <h2>Sync</h2>
+          {problem && <p role="alert" className="problem">{problem}</p>}
           {inside ? (
             <>
               <p role="status">{STATES[state]}</p>
@@ -168,7 +179,7 @@ export function Settings() {
               <button type="button" className="primary" disabled={busy} onClick={() => void enter(login)}>Sign in with your passkey</button>
               <form onSubmit={(e) => { e.preventDefault(); void enter(() => register(typed)) }}>
                 <label>
-                  No passkey here? Enter a code from your other device, or a recovery code
+                  Only if that finds no passkey: enter a code from your other device, or a recovery code
                   <input value={typed} required autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
                 </label>
                 <button type="submit" disabled={busy}>Add this device</button>

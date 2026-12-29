@@ -699,6 +699,11 @@ button.primary {
 }
 
 /* Boxes on the other screens */
+.problem {
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--oxblood);
+  font-weight: 550;
+}
 .page > * + :is(h2, .box, .add-line) {
   margin-top: 1.25rem;
 }

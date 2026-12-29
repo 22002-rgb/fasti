@@ -8,6 +8,7 @@ import { Expeditiones } from './pages/Expeditiones'
 import { Ordo } from './pages/Ordo'
 import { Settings } from './pages/Settings'
 import { type App as AppValue, AppContext, useChanges, usePage } from './ui/app'
+import { startUpdates } from './ui/update'
 import { useNow } from './ui/useNow'
 
 const SCREENS = {
@@ -31,6 +32,7 @@ export function App() {
   const { run, undoLast, canUndo, notice, say } = useChanges(showUndone)
 
   useEffect(startSync, [])
+  useEffect(startUpdates, [])
   useEffect(() => {
     // Ask the browser not to clear Fasti when the device runs low on space.
     if (canUndo) void navigator.storage?.persist?.()
