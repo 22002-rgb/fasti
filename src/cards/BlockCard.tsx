@@ -1,26 +1,50 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { Block } from '../../shared/records'
+import { nearestFit, type Slot } from '../../shared/layout'
+import type { Activity, Block } from '../../shared/records'
 import { originOf } from '../../shared/ordo'
-import { applyFromNow, changeBlock, deleteBlock, setDone } from '../data/blocks'
+import { addBlock, applyFromNow, blockFrom, changeBlock, deleteBlock, idAfterMove, moveBlock, setDone } from '../data/blocks'
 import { blocksOn } from '../data/store'
 import { useApp, useRows } from '../ui/app'
-import { InkField, Panel, SavedText, TimeFields } from '../ui/fields'
+import { Choice, InkField, Panel, SavedText, TimeFields } from '../ui/fields'
 import { Icon } from '../ui/Icon'
-import { dayLabel } from '../../shared/time'
+import { addDays, dayLabel } from '../../shared/time'
+import type { DragMode, Source } from '../plan/useBlockDrag'
 import { leftOff, More, PastSelf, Tick } from './ActivityCard'
+import { RepeatField } from './RepeatField'
 
 /** Everything that can happen to a block, the same from every screen. */
 export function useBlockActions() {
-  const { run, open } = useApp()
+  const { run, open, now } = useApp()
   /** After a repeated block changes for one day, ask whether the change should carry on. */
   const askRepeat = (b: Block, removed = false) => {
     if (originOf(b.id)) open({ kind: 'repeat', id: b.id, label: b.label, date: b.date, removed })
   }
+  const edit = async (b: Block, fields: Partial<Block>, verb: string) => {
+    const saved = await run(changeBlock(b, fields, verb))
+    if (saved) askRepeat(b)
+    return saved
+  }
+  /** Gives the block's id afterwards, or null if it did not move. */
+  const move = async (b: Block, to: Slot & { date: string }) => {
+    const id = idAfterMove(b, to.date)
+    if (!(await run(moveBlock(b, to, id, now.date)))) return null
+    if (originOf(b.id)?.kind === 'cycle')
+      open({ kind: 'repeat', id: b.id, label: b.label, date: b.date, removed: false, movedTo: { id, date: to.date } })
+    return id
+  }
   return {
-    edit: async (b: Block, fields: Partial<Block>, verb: string) => {
-      const saved = await run(changeBlock(b, fields, verb))
-      if (saved) askRepeat(b)
-      return saved
+    edit,
+    move,
+    /** Something let go on the timeline: a to-do from the list, or a block moved or resized. */
+    drop: async (source: Source, to: Slot & { date: string }, mode: DragMode, blocks: Block[], activities: Activity[]) => {
+      if (source.startMin === null) {
+        const a = activities.find((x) => x.id === source.id)
+        return a ? run(addBlock(blockFrom(a, to.date, to.startMin, to.lengthMin))) : false
+      }
+      const b = blocks.find((x) => x.id === source.id)
+      if (!b) return false
+      if (b.date !== to.date) return (await move(b, to)) !== null
+      return edit(b, { startMin: to.startMin, lengthMin: to.lengthMin }, mode === 'move' ? 'Moved' : 'Resized')
     },
     remove: async (b: Block) => {
       open(null)
@@ -33,15 +57,23 @@ export function useBlockActions() {
 
 /** Changes save as you make them, and each can be undone. */
 export function BlockCard(p: { id: string; date: string; onClose: () => void }) {
-  const { now } = useApp()
+  const { now, open, say } = useApp()
   const blocks = useLiveQuery(() => blocksOn(p.date), [p.date])
   const activities = useRows('activities')
-  const { edit, remove, toggleDone } = useBlockActions()
+  const { edit, move, remove, toggleDone } = useBlockActions()
   const block = blocks?.find((b) => b.id === p.id)
   if (!block || !blocks) return null
   const activity = activities?.find((a) => a.id === block.activityId)
+  const goTo = async (date: string) => {
+    const startMin = nearestFit(await blocksOn(date), block.startMin, block.lengthMin)
+    if (startMin === null) return say('No gap that long on that day.')
+    const id = await move(block, { date, startMin, lengthMin: block.lengthMin })
+    if (id && !originOf(block.id)) open({ kind: 'block', id, date })
+  }
+  const dates = Array.from({ length: 42 }, (_, i) => addDays(now.date, i - 7))
+  if (!dates.includes(block.date)) dates.unshift(block.date)
   return (
-    <Panel title={block.label} onClose={p.onClose} bare>
+    <Panel title={block.label} onClose={p.onClose} bare low>
       <div className="form">
         <div className="card-title">
           <Tick label={block.label} done={block.done} onToggle={() => void toggleDone(block)} />
@@ -52,11 +84,14 @@ export function BlockCard(p: { id: string; date: string; onClose: () => void }) 
           others={blocks.filter((b) => b.id !== block.id)}
           slot={block}
           onChange={(s) => void edit(block, s, s.startMin === undefined ? 'Resized' : 'Moved')}
-        />
+        >
+          <Choice label="Day" value={block.date} options={dates.map((d) => ({ value: d, label: dayLabel(d, now.date) }))} onChange={(d) => void goTo(d)} />
+        </TimeFields>
+        <RepeatField block={block} />
         <InkField name="ink" ink={block.ink} onChange={(ink) => void edit(block, { ink }, 'Changed')} />
         {activity && <More key={activity.id} activity={activity} />}
         <div className="card-foot">
-          <small>{dayLabel(block.date, now.date)}{originOf(block.id) && ', repeats'}</small>
+          <span />
           <button type="button" onClick={() => void remove(block)}><Icon name="trash" />Delete</button>
         </div>
       </div>
@@ -64,19 +99,19 @@ export function BlockCard(p: { id: string; date: string; onClose: () => void }) 
   )
 }
 
-export function RepeatCard(p: { id: string; label: string; date: string; removed: boolean; onClose: () => void }) {
+export function RepeatCard(p: { id: string; label: string; date: string; removed: boolean; movedTo?: { id: string; date: string }; onClose: () => void }) {
   const { run, now } = useApp()
   const fromTemplate = originOf(p.id)?.kind === 'template'
   return (
     <Panel title={`${p.label} repeats`} onClose={p.onClose}>
-      <p>{p.removed ? 'Deleted' : 'Changed'} for {dayLabel(p.date, now.date)}. Just this one, or all from now?</p>
+      <p>{p.movedTo ? `Moved to ${dayLabel(p.movedTo.date, now.date)}` : `${p.removed ? 'Deleted' : 'Changed'} for ${dayLabel(p.date, now.date)}`}. Just this one, or all from now?</p>
       <div className="pair">
         <button type="button" className="primary" onClick={p.onClose}>Just this one</button>
         <button
           type="button"
           onClick={() => {
             p.onClose()
-            void run(applyFromNow(p.id, p.removed))
+            void run(applyFromNow(p.id, p.removed, p.movedTo?.id))
           }}
         >{fromTemplate ? 'Every day using this template' : 'All from now'}</button>
       </div>

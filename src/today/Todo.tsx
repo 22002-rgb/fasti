@@ -1,12 +1,12 @@
 import { type PointerEvent, useState } from 'react'
 import { todoGroups } from '../../shared/activities'
 import type { Activity, Block } from '../../shared/records'
-import { dayLabel, formatLength, formatTime } from '../../shared/time'
+import { DAY_NAMES, dayLabel, formatLength, formatTime, weekday } from '../../shared/time'
 import { Tick, useFinish } from '../cards/ActivityCard'
 import { usePlace } from '../cards/Cards'
 import { useApp, useRows, useTabs } from '../ui/app'
 import { Icon } from '../ui/Icon'
-import type { useBlockDrag } from './useBlockDrag'
+import type { useBlockDrag } from '../plan/useBlockDrag'
 
 /** The circle finishes a task. A routine stays on its list, so it shows whether today's is done. */
 export function Lead({ activity: a, doneToday }: { activity: Activity; doneToday?: boolean }) {
@@ -24,9 +24,9 @@ export const Due = ({ date, today }: { date: string; today: string }) => (
   <small data-late={date <= today ? '' : undefined}>{date < today ? `Overdue, ${dayLabel(date, today)}` : dayLabel(date, today)}</small>
 )
 
-function Row(p: { activity: Activity; block?: Block; dragging: ReturnType<typeof useBlockDrag> }) {
+function Row(p: { activity: Activity; block?: Block; dates?: string[]; dragging: ReturnType<typeof useBlockDrag> }) {
   const { now, open } = useApp()
-  const place = usePlace()
+  const place = usePlace(p.dates)
   const { activity: a, block } = p
   return (
     <li className="todo" data-quiet={block ? '' : undefined}>
@@ -40,7 +40,7 @@ function Row(p: { activity: Activity; block?: Block; dragging: ReturnType<typeof
         onContextMenu={(e) => e.preventDefault()}
       >
         <span>{a.title}</span>
-        {block ? <small>{formatTime(block.startMin)}</small>
+        {block ? <small>{block.date !== now.date && p.dates && `${DAY_NAMES[weekday(block.date)]} `}{formatTime(block.startMin)}</small>
           : a.dueDate ? <Due date={a.dueDate} today={now.date} /> : <small>{formatLength(a.defaultLength)}</small>}
       </button>
       {!block && (
@@ -53,7 +53,12 @@ function Row(p: { activity: Activity; block?: Block; dragging: ReturnType<typeof
 }
 
 /** Everything that could fill the day, most urgent first. */
-export function Todo(p: { blocks: Block[]; date: string; minute: number; dragging: ReturnType<typeof useBlockDrag> }) {
+export function Todo(p: {
+  blocks: Block[]; date: string; minute: number
+  /** The days on screen, when there are several to place things on. */
+  dates?: string[]
+  dragging: ReturnType<typeof useBlockDrag>
+}) {
   const { add, open } = useApp()
   const tabs = useTabs() ?? []
   const activities = useRows('activities') ?? []
@@ -64,7 +69,7 @@ export function Todo(p: { blocks: Block[]; date: string; minute: number; draggin
   const group = (title: string, rows: Activity[]) => rows.length > 0 && (
     <section aria-label={title}>
       <h3>{title}</h3>
-      <ul>{rows.map((a) => <Row key={a.id} activity={a} dragging={p.dragging} />)}</ul>
+      <ul>{rows.map((a) => <Row key={a.id} activity={a} dates={p.dates} dragging={p.dragging} />)}</ul>
     </section>
   )
   return (
@@ -81,7 +86,7 @@ export function Todo(p: { blocks: Block[]; date: string; minute: number; draggin
       {planned.length > 0 && (
         <section aria-label="Planned">
           <h3>Planned</h3>
-          <ul>{planned.map(({ activity, block }) => <Row key={activity.id} activity={activity} block={block} dragging={p.dragging} />)}</ul>
+          <ul>{planned.map(({ activity, block }) => <Row key={activity.id} activity={activity} block={block} dates={p.dates} dragging={p.dragging} />)}</ul>
         </section>
       )}
       <button type="button" className="quiet" onClick={() => add({ tabId: tab?.id })}><Icon name="add" />Add a to-do</button>

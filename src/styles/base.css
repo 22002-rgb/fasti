@@ -22,6 +22,12 @@
   background: var(--paper);
   accent-color: var(--ink);
 }
+@media (min-width: 900px) {
+  html {
+    /* Moving by keyboard never lands on something under the bar. */
+    scroll-padding: calc(var(--bar, 5rem) + 0.5rem) 0 5rem;
+  }
+}
 * {
   box-sizing: border-box;
 }

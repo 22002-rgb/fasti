@@ -32,6 +32,35 @@ export function cycleWeek(cycle: Cycle, date: string): number | null {
   return (daysBetween(mondayOf(cycle.startDate), mondayOf(date)) / 7) % cycle.weeks
 }
 
+/** A block set to repeat on its own has no end date. A semester pattern always has one. */
+export const FOREVER = '2099-12-31'
+export const isPattern = (c: Cycle) => c.endDate !== FOREVER
+
+/** The lines that act as one: "gym every weekday" is five of them. In a pattern each stands alone. */
+export const seriesOf = (cycle: Cycle, item: CycleItem): CycleItem[] =>
+  isPattern(cycle) ? [item] : cycle.items.filter((i) =>
+    i.startMin === item.startMin && i.lengthMin === item.lengthMin && i.label === item.label && i.until === item.until)
+
+export interface Repeats {
+  weeks: number
+  days: number[]
+  /** The last day it runs, if one was chosen. */
+  until: string | null
+  /** The semester pattern it belongs to, if any. */
+  pattern: string | null
+}
+/** How a block repeats, or null if it does not. */
+export function repeatsOf(block: Block, cycles: Cycle[]): Repeats | null {
+  const origin = originOf(block.id)
+  const cycle = cycles.find((c) => c.id === origin?.cycleId)
+  const item = cycle?.items.find((i) => i.id === origin?.itemId)
+  if (!cycle || !item) return null
+  return {
+    weeks: cycle.weeks, days: seriesOf(cycle, item).map((i) => i.weekday).sort((a, b) => a - b),
+    until: item.until, pattern: isPattern(cycle) ? cycle.name : null,
+  }
+}
+
 const toBlock = (item: PlanItem, id: string, date: string): Block => ({
   id, date, startMin: item.startMin, lengthMin: item.lengthMin, label: item.label,
   activityId: item.activityId, ink: item.ink, done: false, updatedAt: 0, deletedAt: null,

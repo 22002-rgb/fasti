@@ -14,7 +14,8 @@ npm run e2e     # computer, phone and server browser tests
 - `shared`: rules used by both the app and the server: time, gaps, repeats, vow counts, reminders
 - `src/data`: on-device storage, undo and sync; every change goes through `change` in `store.ts`
 - `shared/parse.ts`: reads a quick-add line; its phrases are listed in `tests/parse.test.ts`
-- `src/today`, `src/pages`: the screens; `src/cards`: what opens over them; `src/ui`: the frame, quick add and search
+- `src/plan`: the timeline and dragging, shared by Today and the week
+- `src/today`, `src/calendar`, `src/pages`: the screens; `src/cards`: what opens over them; `src/ui`: the frame, quick add and search
 - `worker`: the Cloudflare server. One private database holds synced records, passkeys and devices
 
 Sync keeps the latest change to each record. Repeated blocks are worked out from their cycle, and only one-off changes to them are saved.

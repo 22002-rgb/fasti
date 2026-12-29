@@ -1,6 +1,6 @@
 import type { Activity } from '../../shared/records'
-import { DAY_END } from '../../shared/time'
 import { placeEarliest } from '../data/blocks'
+import { getHours } from '../data/prefs'
 import { useApp, useRows, useWide } from '../ui/app'
 import { Panel, SavedText } from '../ui/fields'
 import { Habits, HabitCard, MarkCard } from '../today/Habits'
@@ -9,11 +9,11 @@ import { BlockCard, RepeatCard } from './BlockCard'
 import { DayCard } from './DayCard'
 import { ListsCard } from './ListsCard'
 
-/** Puts a to-do in the next gap of the day on screen. */
-export function usePlace() {
+/** Puts a to-do in the next gap of the day on screen, or of the days given. */
+export function usePlace(dates?: string[]) {
   const { run, now, date, goDay } = useApp()
-  return (a: Activity) =>
-    run(placeEarliest(a, date, date === now.date ? now.minute : 6 * 60, DAY_END), { label: 'Show', run: () => goDay(date) })
+  return async (a: Activity) =>
+    run(placeEarliest(a, dates ?? [date], now, (await getHours()).from), dates ? undefined : { label: 'Show', run: () => goDay(date) })
 }
 
 function LeftOff({ activity: a, onClose }: { activity: Activity; onClose: () => void }) {

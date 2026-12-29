@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { isThinning, weeklyMinutes } from '../../shared/campaigns'
 import type { Activity, Block, CalendarEvent, Campaign } from '../../shared/records'
-import { addDays, DAY_END, daysBetween, formatLength, mondayOf, shortDate } from '../../shared/time'
+import { addDays, DAY_START, daysBetween, formatLength, mondayOf, shortDate } from '../../shared/time'
 import { placeEarliest } from '../data/blocks'
 import { db } from '../data/db'
 import { change } from '../data/store'
@@ -91,7 +91,7 @@ function GoalCard(p: {
             {todos.map((a) => (
               <li key={a.id}>
                 <button type="button" className="link" onClick={() => p.onOpen(a)}>{a.title}</button>
-                <button type="button" onClick={() => void run(placeEarliest(a, now.date, now.minute, DAY_END))} aria-label={`Place ${a.title} today`}>Place today</button>
+                <button type="button" onClick={() => void run(placeEarliest(a, [now.date], now, DAY_START))} aria-label={`Place ${a.title} today`}>Place today</button>
               </li>
             ))}
           </ul>

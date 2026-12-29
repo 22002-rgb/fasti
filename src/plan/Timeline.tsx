@@ -1,31 +1,76 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { endOf, gaps, type Range, type Slot } from '../../shared/layout'
 import type { Block } from '../../shared/records'
-import { formatLength, formatTime, SNAP } from '../../shared/time'
+import { formatDate, formatLength, formatTime, SNAP } from '../../shared/time'
 import { justDismissed } from '../ui/Panel'
 import { Tick } from '../cards/ActivityCard'
-import type { useBlockDrag } from './useBlockDrag'
+import type { Draft } from '../ui/app'
+import type { Column, useBlockDrag } from './useBlockDrag'
 
 interface Props {
   timeline: RefObject<HTMLDivElement | null>
   dragging: ReturnType<typeof useBlockDrag>
-  blocks: Block[]
+  columns: Column[]
   range: Range
   pxPerMin: number
-  /** Minute of the now line, or null when another day is shown. */
-  now: number | null
-  past: boolean
+  now: { date: string; minute: number }
   selectedId: string | null
-  draft: Slot | null
-  onOpen: (id: string) => void
-  onPick: (slot: Slot, gap: Range) => void
+  draft: Draft | null
+  onOpen: (block: Block) => void
+  onPick: (date: string, slot: Slot, gap: Range) => void
   onToggleDone: (block: Block) => void
 }
 
+const minuteNow = (now: Props['now']) => Math.ceil(now.minute / SNAP) * SNAP
+
+/** One day or several, side by side, against the same hours. */
 export function Timeline(p: Props) {
-  const { blocks, range, pxPerMin, now } = p
-  const ref = p.timeline
+  const { columns, range, pxPerMin } = p
+  const hours: number[] = []
+  for (let m = range.from; m <= range.to; m += 60) hours.push(m)
+
+  // Keep the block being edited, or the new one, clear of the phone's editor sheet.
+  const chosen = columns.flatMap((c) => c.blocks).find((b) => b.id === p.selectedId)
+  const focus = p.draft?.startMin ?? chosen?.startMin
+  const focusKey = p.draft ? 'draft' : p.selectedId
+  useLayoutEffect(() => {
+    if (focus === undefined || !window.matchMedia('(max-width: 899px)').matches) return
+    const y = p.timeline.current!.getBoundingClientRect().top + (focus - range.from) * pxPerMin
+    // At once, not gliding: a scroll still running would cancel a drag begun straight after.
+    const top = (document.querySelector('.bar')?.clientHeight ?? 0) + 24
+    if (y < top || y > window.innerHeight * 0.4) window.scrollBy(0, y - top)
+    // Only when the editor opens, not each time the block moves.
+  }, [focusKey])
+
+  return (
+    <div
+      ref={p.timeline}
+      className="timeline"
+      data-many={columns.length > 1 ? '' : undefined}
+      data-dragging={p.dragging.drag ? '' : undefined}
+      style={{ height: (range.to - range.from) * pxPerMin }}
+    >
+      {hours.map((m) => (
+        <div key={m} className="hour" style={{ top: (m - range.from) * pxPerMin }}>
+          <span>{formatTime(m)}</span>
+        </div>
+      ))}
+      <div className="lanes">
+        {columns.map((c) => <Lane key={c.date} {...p} column={c} />)}
+      </div>
+    </div>
+  )
+}
+
+function Lane(p: Props & { column: Column }) {
+  const { range, pxPerMin } = p
+  const { date, blocks } = p.column
+  const ref = useRef<HTMLDivElement>(null)
   const { drag, begin, suppressClick } = p.dragging
+  const now = date === p.now.date ? p.now.minute : null
+  const past = date < p.now.date
+  const many = p.columns.length > 1
+  const on = many ? `, ${formatDate(date)}` : ''
 
   const [drawn, setDrawn] = useState<Slot | null>(null)
   const drew = useRef(false)
@@ -34,18 +79,17 @@ export function Timeline(p: Props) {
     top: (s.startMin - range.from) * pxPerMin + 1,
     height: s.lengthMin * pxPerMin - 2,
   })
-  const landing = drag?.mode === 'move' ? drag.landing : (drawn ?? p.draft)
-  const hours: number[] = []
-  for (let m = range.from; m <= range.to; m += 60) hours.push(m)
+  const landing = drag?.mode === 'move'
+    ? (drag.date === date ? drag.landing : null)
+    : (drawn ?? (p.draft?.date === date ? p.draft : null))
 
   // Open time is split at now, so its label says what is actually left.
   const open = gaps(blocks, range).flatMap((gap) => {
-    const cut = now === null ? 0 : Math.ceil(now / SNAP) * SNAP
+    const cut = now === null ? 0 : minuteNow(p.now)
     return cut > gap.from && cut < gap.to
       ? [{ from: gap.from, to: cut, gap, spent: true }, { from: cut, to: gap.to, gap }]
       : [{ ...gap, gap }]
   })
-
 
   /** With a mouse, dragging across open time draws the block to add. A press alone gives an hour. */
   const draw = (e: PointerEvent<HTMLElement>, gap: Range) => {
@@ -77,7 +121,7 @@ export function Timeline(p: Props) {
       // After the click that ends the drag, which would otherwise close what opens here.
       setTimeout(() => {
         drew.current = false
-        p.onPick(drawnSlot, gap)
+        p.onPick(date, drawnSlot, gap)
       })
     }
     const key = (ev: KeyboardEvent) => ev.key === 'Escape' && stop()
@@ -92,37 +136,14 @@ export function Timeline(p: Props) {
     const offset = e.detail === 0 ? 0 : e.clientY - e.currentTarget.getBoundingClientRect().top
     const at = part.from + Math.floor(offset / pxPerMin / SNAP) * SNAP
     const startMin = Math.min(Math.max(at, part.from), part.to - SNAP)
-    p.onPick({ startMin, lengthMin: Math.min(60, gap.to - startMin) }, gap)
+    p.onPick(date, { startMin, lengthMin: Math.min(60, gap.to - startMin) }, gap)
   }
 
-  // Keep the block being edited, or the new one, clear of the phone's editor sheet.
-  const focus = p.draft?.startMin ?? blocks.find((b) => b.id === p.selectedId)?.startMin
-  const focusKey = p.draft ? 'draft' : p.selectedId
-  useLayoutEffect(() => {
-    if (focus === undefined || !window.matchMedia('(max-width: 899px)').matches) return
-    const y = ref.current!.getBoundingClientRect().top + (focus - range.from) * pxPerMin
-    // At once, not gliding: a scroll still running would cancel a drag begun straight after.
-    const top = (document.querySelector('.bar')?.clientHeight ?? 0) + 24
-    if (y < top || y > window.innerHeight * 0.4) window.scrollBy(0, y - top)
-    // Only when the editor opens, not each time the block moves.
-  }, [focusKey])
-
   return (
-    <div
-      ref={ref}
-      className="timeline"
-      data-dragging={drag ? '' : undefined}
-      style={{ height: (range.to - range.from) * pxPerMin }}
-    >
-      {hours.map((m) => (
-        <div key={m} className="hour" style={{ top: (m - range.from) * pxPerMin }}>
-          <span>{formatTime(m)}</span>
-        </div>
-      ))}
-      <div className="lane">
+    <div ref={ref} className="lane" data-today={now !== null ? '' : undefined}>
         {open.map((o) => {
           const length = o.to - o.from
-          const gone = p.past || (now !== null && o.to <= Math.ceil(now / SNAP) * SNAP)
+          const gone = past || (now !== null && o.to <= minuteNow(p.now))
           return (
             <button
               key={o.from}
@@ -132,9 +153,9 @@ export function Timeline(p: Props) {
               style={place({ startMin: o.from, lengthMin: length })}
               onPointerDown={(e) => draw(e, o.gap)}
               onClick={(e) => pick(e, o, o.gap)}
-              aria-label={`Open ${formatTime(o.from)} to ${formatTime(o.to)}. Add a block`}
+              aria-label={`Open ${formatTime(o.from)} to ${formatTime(o.to)}${on}. Add a block`}
             >
-              {!('spent' in o) && (
+              {!('spent' in o) && !many && (
                 <span>
                   {formatLength(length)} open
                   {blocks.length === 0 && !gone && ', tap to add'}
@@ -148,7 +169,7 @@ export function Timeline(p: Props) {
           const dragged = drag?.id === b.id ? drag : null
           const slot = dragged?.shown ?? b
           const told = dragged?.landing ?? (dragged ? dragged.shown : b)
-          const faded = !b.done && (p.past || (now !== null && endOf(b) <= now))
+          const faded = !b.done && (past || (now !== null && endOf(b) <= now))
           const size = slot.lengthMin <= 15 ? 'tiny' : slot.lengthMin < 45 ? 'short' : 'full'
           return (
             <div
@@ -160,15 +181,15 @@ export function Timeline(p: Props) {
               data-faded={faded ? '' : undefined}
               data-selected={p.selectedId === b.id ? '' : undefined}
               data-lifted={dragged ? '' : undefined}
-              style={place(slot)}
+              style={{ ...place(slot), transform: dragged?.across ? `translateX(${dragged.across}px)` : undefined }}
               onContextMenu={(e) => e.preventDefault()}
             >
               <button
                 type="button"
                 className="body"
                 onPointerDown={(e) => begin(e, b, 'move')}
-                onClick={() => !suppressClick.current && p.onOpen(b.id)}
-                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}. Edit`}
+                onClick={() => !suppressClick.current && p.onOpen(b)}
+                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}. Edit`}
               >
                 <span className="label">{b.label}</span>
                 <span className="when">
@@ -183,7 +204,6 @@ export function Timeline(p: Props) {
             </div>
           )
         })}
-      </div>
       {now !== null && now >= range.from && now <= range.to && (
         <div className="now" style={{ top: (now - range.from) * pxPerMin }}>
           <span>now</span>

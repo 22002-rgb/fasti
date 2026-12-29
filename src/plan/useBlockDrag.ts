@@ -9,10 +9,17 @@ const SCROLL_ZONE = 70
 
 export type DragMode = 'move' | 'start' | 'end'
 
-/** What is being dragged: a block on the day, or an activity not yet on it. */
+/** One column of time: a day and what is on it. */
+export interface Column {
+  date: string
+  blocks: Block[]
+}
+
+/** What is being dragged: a block on a day, or an activity not yet on one. */
 export interface Source {
   id: string
   label: string
+  date?: string
   startMin: number | null
   lengthMin: number
 }
@@ -20,6 +27,9 @@ export interface Source {
 export interface Drag {
   id: string
   mode: DragMode
+  /** The day it is over, and how far across that is from its own, in pixels. */
+  date: string
+  across: number
   /** Where the block is drawn: under the pointer while held, or at its landing place. */
   shown: Slot
   /** Where it will land, or null when there is no room. */
@@ -31,10 +41,10 @@ export interface Drag {
 
 interface Options {
   timeline: RefObject<HTMLElement | null>
-  blocks: Block[]
+  columns: Column[]
   range: Range
   pxPerMin: number
-  onDrop: (source: Source, slot: Slot, mode: DragMode) => Promise<boolean>
+  onDrop: (source: Source, to: Slot & { date: string }, mode: DragMode) => Promise<boolean>
 }
 
 export function useBlockDrag(options: Options) {
@@ -51,7 +61,7 @@ export function useBlockDrag(options: Options) {
       settling.current = false
       setDrag(null)
     }
-  }, [options.blocks])
+  }, [options.columns])
   useEffect(() => () => stop.current?.(), [])
 
   function begin(e: ReactPointerEvent<HTMLElement>, block: Source, mode: DragMode) {
@@ -60,8 +70,14 @@ export function useBlockDrag(options: Options) {
     const { pointerId, clientX: x0, clientY: y0 } = e
     const touch = e.pointerType === 'touch'
     // The range can stretch as the clock moves, so it is fixed for the length of the drag.
-    const { range, pxPerMin, blocks } = latest.current
-    const others = blocks.filter((b) => b.id !== block.id)
+    const { range, pxPerMin, columns } = latest.current
+    const lanes = [...latest.current.timeline.current!.querySelectorAll<HTMLElement>('.lane')]
+    const laneAt = (px: number) => {
+      const n = lanes.findIndex((l) => px < l.getBoundingClientRect().right)
+      return n < 0 ? lanes.length - 1 : n
+    }
+    const home = Math.max(0, columns.findIndex((c) => c.date === block.date))
+    const othersOn = (n: number) => columns[n].blocks.filter((b) => b.id !== block.id)
     const minuteAt = (y: number) =>
       range.from + (y - latest.current.timeline.current!.getBoundingClientRect().top) / pxPerMin
     const from = block.startMin
@@ -80,25 +96,28 @@ export function useBlockDrag(options: Options) {
       if (mode === 'move') {
         const box = latest.current.timeline.current!.getBoundingClientRect()
         const over = from !== null || (x >= box.left && x <= box.right)
-        const start = over ? nearestFit(others, wanted, block.lengthMin, range) : null
+        const lane = laneAt(x)
+        const start = over ? nearestFit(othersOn(lane), wanted, block.lengthMin, range) : null
         const free = Math.min(Math.max(wanted, range.from), range.to - block.lengthMin)
         current = {
           id: block.id,
           mode,
+          date: columns[lane].date,
+          across: from === null ? 0 : lanes[lane].getBoundingClientRect().left - lanes[home].getBoundingClientRect().left,
           shown: { startMin: free, lengthMin: block.lengthMin },
           landing: start === null ? null : { startMin: start, lengthMin: block.lengthMin },
           noRoom: over && start === null,
           ghost: from === null ? { x, y, label: block.label } : null,
         }
       } else {
-        const slot = resize(others, { startMin: from!, lengthMin: block.lengthMin }, mode, wanted, range)
-        current = { id: block.id, mode, shown: slot, landing: slot, noRoom: false, ghost: null }
+        const slot = resize(othersOn(home), { startMin: from!, lengthMin: block.lengthMin }, mode, wanted, range)
+        current = { id: block.id, mode, date: columns[home].date, across: 0, shown: slot, landing: slot, noRoom: false, ghost: null }
       }
       setDrag(current)
     }
 
     const loop = () => {
-      const top = SCROLL_ZONE + 40
+      const top = (document.querySelector('.bar')?.clientHeight ?? 40) + SCROLL_ZONE / 2
       const bottom = window.innerHeight - SCROLL_ZONE
       const speed = y < top ? (y - top) / 6 : y > bottom ? (y - bottom) / 6 : 0
       if (speed) {
@@ -124,13 +143,14 @@ export function useBlockDrag(options: Options) {
       setTimeout(() => (suppressClick.current = false))
       if (!lifted) return
       const slot = keep ? current?.landing : null
-      if (!slot || (slot.startMin === block.startMin && slot.lengthMin === block.lengthMin)) {
+      const date = current?.date ?? ''
+      if (!slot || ((from === null || date === columns[home].date) && slot.startMin === block.startMin && slot.lengthMin === block.lengthMin)) {
         setDrag(null)
         return
       }
       settling.current = true
-      setDrag({ id: block.id, mode, shown: slot, landing: null, noRoom: false, ghost: null })
-      if (!(await latest.current.onDrop(block, slot, mode))) {
+      setDrag({ ...current!, shown: slot, landing: null, noRoom: false, ghost: null })
+      if (!(await latest.current.onDrop(block, { ...slot, date }, mode))) {
         settling.current = false
         setDrag(null)
       }

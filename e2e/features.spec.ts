@@ -66,13 +66,14 @@ test('job 4: a fortnightly block is one line, and holidays still pause it', asyn
   await page.getByRole('button', { name: 'All from now' }).click()
   await expect(page.locator('.body')).toHaveAccessibleName(/2pm to 4pm/)
 
-  await go(page, 'Calendar')
+  await page.goto('/#calendar/month')
   await expect(page.getByRole('button', { name: 'Tuesday 9 March', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Tuesday 16 March: 1 blocks' }).click()
-  await page.getByRole('region', { name: 'Tuesday 16 March' }).getByLabel('Title').last().fill('Break')
+  await page.getByRole('button', { name: 'Tuesday 16 March: 1 block' }).click()
+  await page.getByText('Mark a holiday or date').click()
+  await page.getByRole('region', { name: 'Tuesday 16 March' }).getByLabel('Name').fill('Break')
   await page.getByRole('button', { name: 'Mark it' }).click()
   await expect(page.getByRole('button', { name: 'Tuesday 16 March: Break', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Tuesday 30 March: 1 blocks' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tuesday 30 March: 1 block' })).toBeVisible()
 })
 
 test('job 5: one press answers a check-in for every habit', async ({ page }) => {
@@ -254,6 +255,7 @@ test('a to-do is dragged onto the day', async ({ page }) => {
 test('a day is saved as a template and applied to another', async ({ page }) => {
   await add(page, 'Walk 10am 1h')
   await page.getByRole('button', { name: 'Day options' }).click()
+  await page.getByText('Templates and hours').click()
   await page.getByPlaceholder('Save this day as a template').fill('Rest day')
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
@@ -269,15 +271,20 @@ test('a semester pattern with separate weeks still works', async ({ page }) => {
   await page.keyboard.press('Enter')
   const cycle = page.getByRole('region', { name: 'Semester' })
   await cycle.getByLabel('Repeats every').selectOption('2 weeks')
+  await cycle.getByRole('button', { name: 'Week B' }).click()
   await cycle.getByRole('button', { name: 'Add to week B Tue' }).click()
-  await cycle.getByLabel('Label').fill('Lab')
-  await cycle.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByLabel('Label').fill('Lap')
+  await page.keyboard.press('Enter')
+  // A line opens to be changed.
+  await cycle.getByRole('button', { name: /^Lap/ }).click()
+  await page.getByLabel('Label').fill('Lab')
+  await page.getByRole('button', { name: 'Save' }).click()
   await expect(cycle.getByText('Lab')).toBeVisible()
   await go(page, 'Today')
   await expect(page.locator('.open').first()).toBeVisible()
   await expect(page.locator('.block')).toHaveCount(0)
-  await go(page, 'Calendar')
-  await expect(page.getByRole('button', { name: 'Tuesday 9 March: 1 blocks' })).toBeVisible()
+  await page.goto('/#calendar/month')
+  await expect(page.getByRole('button', { name: 'Tuesday 9 March: 1 block' })).toBeVisible()
 })
 
 test('a goal gathers hours from finished blocks, and is achieved', async ({ page }) => {
@@ -306,11 +313,11 @@ test('the home screen shortcut opens quick add, and old addresses still lead som
   await expect(page.getByLabel('What to add')).toBeFocused()
   await page.keyboard.press('Escape')
   await page.goto('/#annus')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('March 2027')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('1 to 7 March')
 })
 
 test('nothing is wider than the screen', async ({ page }) => {
-  for (const name of ['today', 'calendar', 'tasks', 'goals', 'patterns', 'review', 'settings']) {
+  for (const name of ['today', 'calendar', 'calendar/month', 'calendar/year', 'tasks', 'goals', 'patterns', 'review', 'settings']) {
     await page.goto(`/#${name}`)
     await page.waitForTimeout(150)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0)

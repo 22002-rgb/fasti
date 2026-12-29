@@ -233,6 +233,9 @@
     box-shadow: 0 -6px 28px rgb(31 29 27 / 0.16);
     animation: rise var(--quick);
   }
+  .panel[data-low] {
+    max-height: 46dvh;
+  }
   .panel-head,
   .panel-head:not(:has(h2)) {
     position: relative;

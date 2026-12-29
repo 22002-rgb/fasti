@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import { type Page, useApp, useRows, useTabs } from './app'
 import { Icon, type IconName } from './Icon'
 
@@ -48,8 +48,17 @@ export function Shell({ page, view }: { page: Page; view: string }) {
 /** The top of every screen: its title, its own controls, then what works everywhere. */
 export function Bar(p: { title: ReactNode; children?: ReactNode; below?: ReactNode }) {
   const { undoLast, canUndo, search } = useApp()
+  const bar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    // What sticks or scrolls below the bar needs to know how tall it is.
+    const measure = () => document.documentElement.style.setProperty('--bar', `${bar.current!.offsetHeight}px`)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(bar.current!)
+    return () => watch.disconnect()
+  }, [])
   return (
-    <header className="bar">
+    <header ref={bar} className="bar">
       <h1>{p.title}</h1>
       <div className="everywhere">
         <button type="button" className="icon-button" aria-label="Undo last change" title="Undo" disabled={!canUndo} onClick={() => void undoLast()}><Icon name="undo" /></button>
