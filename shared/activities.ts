@@ -20,18 +20,23 @@ export function guessKind(tab: Tab, activities: Activity[]): Kind {
 
 /** The day a star is for: a routine from today on, anything else on the day it is due. */
 export const starFor = (kind: Kind, due: string | null, today: string) => (kind === 'routine' || !due || due < today ? today : due)
-export const starSays = (kind: Kind, due: string | null, today: string) =>
-  kind === 'routine' ? 'every day' : dayLabel(starFor(kind, due, today), today).replace(/^To/, 'to')
+export const starSays = (kind: Kind, due: string | null, today: string, times: number | null = null) =>
+  kind === 'routine' ? timesLabel(times) : dayLabel(starFor(kind, due, today), today).replace(/^To/, 'to')
+
+export const timesLabel = (times: number | null | undefined) =>
+  !times || times >= 7 ? 'every day' : times === 1 ? 'once a week' : `${times} times a week`
 
 /** A routine is never due. */
 export const dueOf = (a: Activity) => (a.kind === 'routine' ? null : a.dueDate)
 export const byDue = (a: Activity, b: Activity) =>
   (dueOf(a) ?? '9').localeCompare(dueOf(b) ?? '9') || a.title.localeCompare(b.title)
 
+/** Starred ones lead their own list, whatever is due. */
+export const starredFirst = (first: ReadonlySet<string>) => (a: Activity, b: Activity) =>
+  Number(first.has(b.id)) - Number(first.has(a.id)) || byDue(a, b)
+
 export interface TodoGroups {
-  /** Due by today, most overdue first. */
-  due: Activity[]
-  /** The rest, list by list. */
+  /** List by list, starred first, then by the day they are due. */
   lists: { tab: Tab; rows: Activity[] }[]
   /** To-dos that already have a time. Routines and projects stay on their list, ready for another. */
   planned: { activity: Activity; block: Block }[]
@@ -40,20 +45,18 @@ export interface TodoGroups {
 /** The list beside a day, given that day's blocks and any others from today on. Things due more than a week away wait in Tasks. */
 export function todoGroups(
   activities: Activity[], tabs: Tab[], blocks: Block[], date: string, now: number,
-  /** Already shown above, under Must do. */
-  above: ReadonlySet<string> = new Set(),
+  /** Those a star puts first, which stay on their list even with a time. */
+  first: ReadonlySet<string> = new Set(),
 ): TodoGroups {
   const ahead = new Map<string, Block>()
   for (const b of blocks) if (b.activityId && (b.done || b.date !== date || endOf(b) > now)) ahead.set(b.activityId, b)
-  const live = activities.filter((a) => a.doneAt === null && !above.has(a.id))
-  const isPlanned = (a: Activity) => a.kind === 'task' && ahead.has(a.id)
-  const free = live.filter((a) => !isPlanned(a)).sort(byDue)
-  const isDue = (a: Activity) => dueOf(a) !== null && dueOf(a)! <= date
+  const live = activities.filter((a) => a.doneAt === null)
+  const isPlanned = (a: Activity) => a.kind === 'task' && ahead.has(a.id) && !first.has(a.id)
+  const free = live.filter((a) => !isPlanned(a)).sort(starredFirst(first))
   const soon = addDays(date, 7)
   return {
-    due: free.filter(isDue),
     lists: tabs
-      .map((tab) => ({ tab, rows: free.filter((a) => a.tabId === tab.id && !isDue(a) && (dueOf(a) ?? '') <= soon) }))
+      .map((tab) => ({ tab, rows: free.filter((a) => a.tabId === tab.id && (first.has(a.id) || (dueOf(a) ?? '') <= soon)) }))
       .filter((l) => l.rows.length),
     planned: live.filter(isPlanned)
       .map((activity) => ({ activity, block: ahead.get(activity.id)! }))

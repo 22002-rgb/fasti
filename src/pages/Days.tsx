@@ -1,5 +1,5 @@
 import { type PointerEvent, useMemo, useRef, useState } from 'react'
-import { anchors, type DayRule, dayTypesOf, type Every, everyLabel, isHoliday, listed, ruleLabel, runsOn, typeOn } from '../../shared/daytypes'
+import { anchors, type DayRule, dayTypesOf, type Every, everyLabel, listed, ruleLabel, runsOn, typeOn } from '../../shared/daytypes'
 import { isPattern, seriesOf } from '../../shared/ordo'
 import { readDays, readEvery } from '../../shared/parse'
 import type { Cycle, Template } from '../../shared/records'
@@ -57,7 +57,6 @@ type By = 'date' | 'weekday'
 function Painter({ types }: { types: Template[] }) {
   const { now, run, open } = useApp()
   const prefs = useRows('prefs') ?? []
-  const events = useRows('events') ?? []
   const plan = useMemo(() => dayTypesOf(prefs), [prefs])
   const [from, setFrom] = useState(() => addMonths(now.date, 0))
   const [chosen, setChosen] = useState<string[]>([])
@@ -102,8 +101,8 @@ function Painter({ types }: { types: Template[] }) {
         {months.map((m) => (
           <PickMonth
             key={m} month={m} picked={picked} onPick={pickDays}
-            typeAt={(d) => types.find((t) => t.id === typeOn(d, plan, events))} holiday={(d) => isHoliday(d, events)}
-            next={(d) => !!preview && !picked.has(d) && !isHoliday(d, events) && runsOn(preview, d)}
+            typeAt={(d) => types.find((t) => t.id === typeOn(d, plan))}
+            next={(d) => !!preview && !picked.has(d) && runsOn(preview, d)}
           />
         ))}
       </div>
@@ -160,7 +159,7 @@ function countOf(days: string[]): string {
 /** One month to pick from. Press a day, drag over several, or press a weekday's name for all of them. */
 function PickMonth(p: {
   month: string; picked: Set<string>; onPick: (days: string[]) => void
-  typeAt: (d: string) => Template | undefined; holiday: (d: string) => boolean; next: (d: string) => boolean
+  typeAt: (d: string) => Template | undefined; next: (d: string) => boolean
 }) {
   const { now } = useApp()
   const drag = useRef<{ from: string; before: Set<string>; off: boolean } | null>(null)
@@ -212,8 +211,8 @@ function PickMonth(p: {
           return (
             <button
               key={d} type="button" className="pick-day" data-date={d} disabled={d < now.date} aria-pressed={p.picked.has(d)}
-              aria-label={`${formatDate(d)}${type ? `, ${type.name}` : ''}${p.holiday(d) ? ', holiday' : ''}`} title={type?.name ?? (p.holiday(d) ? 'Holiday' : undefined)}
-              data-hue={type ? type.hue ?? 0 : undefined} data-today={flag(d === now.date)} data-holiday={flag(p.holiday(d))} data-next={flag(p.next(d))}
+              aria-label={`${formatDate(d)}${type ? `, ${type.name}` : ''}`} title={type?.name}
+              data-hue={type ? type.hue ?? 0 : undefined} data-today={flag(d === now.date)} data-next={flag(p.next(d))}
               // A press is handled as it goes down, so this is only for the keyboard.
               onClick={(e) => e.detail === 0 && toggle([d])}
             >{Number(d.slice(8))}{type && <small aria-hidden="true">{type.name.replace(/\s+day$/i, '')}</small>}</button>

@@ -6,12 +6,11 @@ import { useBlockActions } from '../cards/BlockCard'
 import { DEFAULT_HOURS, getHours } from '../data/prefs'
 import { Timeline } from '../plan/Timeline'
 import { useBlockDrag } from '../plan/useBlockDrag'
-import { MustPlan } from '../today/MustDo'
-import { Todo } from '../today/Todo'
+import { PlaceAll, Todo } from '../today/Todo'
 import { useApp, useRows } from '../ui/app'
 import { Swatch } from '../ui/fields'
 import { Marks } from './Marks'
-import { type Day, onHoliday } from './useDays'
+import type { Day } from './useDays'
 
 const PX_PER_MIN = 18 / 15
 
@@ -42,6 +41,7 @@ export function Week({ days }: { days: Day[] }) {
   const activities = useRows('activities') ?? []
   const columns = useMemo(() => days.map(({ date, blocks }) => ({ date, blocks })), [days])
   const blocks = columns.flatMap((c) => c.blocks)
+  const ahead = days.map((d) => d.date).filter((d) => d >= now.date)
   const today = days.some((d) => d.date === now.date)
   const shown = draft && days.some((d) => d.date === draft.date) ? draft : null
   const range = visibleRange(hours ?? DEFAULT_HOURS, shown ? [...blocks, shown] : blocks, today ? now.minute : null)
@@ -62,7 +62,7 @@ export function Week({ days }: { days: Day[] }) {
     <>
       <main className="week">
         <div className="week-days" style={{ '--n': days.length } as React.CSSProperties}>
-          <div className="shades" aria-hidden="true">{days.map((d) => <i key={d.date} data-holiday={onHoliday(d) ? '' : undefined} />)}</div>
+          <div className="shades" aria-hidden="true">{days.map((d) => <i key={d.date} />)}</div>
           <Timeline
             timeline={timeline}
             dragging={dragging}
@@ -78,10 +78,9 @@ export function Week({ days }: { days: Day[] }) {
           />
         </div>
         <aside>
-          <MustPlan dates={days.map((d) => d.date)} blocks={blocks} dragging={dragging} />
           <section aria-label="Tasks">
-            <h2>Tasks</h2>
-            <Todo blocks={blocks.filter((b) => b.date >= now.date)} date={now.date} dates={days.map((d) => d.date).filter((d) => d >= now.date)} minute={now.minute} dragging={dragging} />
+            <h2>Tasks <PlaceAll dates={ahead} blocks={blocks} /></h2>
+            <Todo blocks={blocks.filter((b) => b.date >= now.date)} date={now.date} dates={ahead.length ? ahead : undefined} minute={now.minute} dragging={dragging} />
           </section>
         </aside>
       </main>

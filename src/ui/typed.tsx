@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { MOST } from '../../shared/books'
 import { readDay, readLength, readRemind, readTime } from '../../shared/parse'
 import { remindLabel } from '../../shared/schedule'
 import { DAY_END, DAY_START, addDays, dayLabel, formatLength, formatTime, SNAP } from '../../shared/time'
@@ -127,6 +128,15 @@ export const TargetBox = (p: Rest<number> & Required<number>) => (
       return n >= 0 && n <= 100 ? Math.round(n * 60) || null : readLength(t)
     }}
     step={(v, d) => Math.max(0, (v ?? 0) + d * 30) || null} {...p} value={p.value || null} onChange={(v) => p.onChange(v ?? 0)}
+  />
+)
+
+/** A time that may be longer than a day and needs no rounding, such as a book's. `hours` reads a bare number as hours. */
+export const SpanBox = ({ hours, ...p }: Rest<number> & { label: string; hours?: boolean; value: number | null; onChange: (v: number | null) => void }) => (
+  <Typed
+    show={(v) => formatLength(v) || '0h'} hint="such as 45m or 6h 30"
+    read={(t) => (/^0+\s*[hm]?$/i.test(t.trim()) ? 0 : readLength(hours && /^[\d.,\s]+$/.test(t) ? `${t.trim()}h` : t, MOST, 5))}
+    step={(v, d) => within((v ?? 0) + d * SNAP, 0, MOST)} {...p}
   />
 )
 

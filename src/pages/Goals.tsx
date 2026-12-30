@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { goalText } from '../../shared/activities'
 import { isThinning, progress, record, weeklyMinutes } from '../../shared/campaigns'
-import type { Block, CalendarEvent, Campaign } from '../../shared/records'
+import type { Block, Campaign } from '../../shared/records'
 import { addDays, daysBetween, formatLength, mondayOf, shortDate } from '../../shared/time'
 import { useDays } from '../calendar/useDays'
 import { db } from '../data/db'
@@ -17,7 +17,7 @@ const MOST = 5
 const hours = (m: number) => (m ? formatLength(m) : '0h')
 
 /** One goal's year: width is effort lately, dashes are what is left, the diamond is the deadline. */
-function Band(p: { campaign: Campaign; weeks: Map<string, number>; events: CalendarEvent[]; thinning: boolean }) {
+function Band(p: { campaign: Campaign; weeks: Map<string, number>; thinning: boolean }) {
   const { now } = useApp()
   const c = p.campaign
   const first = `${now.date.slice(0, 4)}-01-01`
@@ -42,9 +42,6 @@ function Band(p: { campaign: Campaign; weeks: Map<string, number>; events: Calen
   return (
     <div className="band" data-thin={p.thinning ? '' : undefined}>
       <svg viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
-        {p.events.filter((e) => e.kind === 'holiday' && e.endDate >= first).map((e) => (
-          <rect key={e.id} className="rest" x={x(e.startDate)} width={Math.max(0.3, x(addDays(e.endDate, 1)) - x(e.startDate))} y="0" height="36" />
-        ))}
         {top.length > 1 && <polygon className="effort" points={[...top, ...bottom.reverse()].join(' ')} />}
         {c.status === 'active' && c.deadline > begin && <line className="left" x1={x(begin)} x2={x(c.deadline)} y1="18" y2="18" />}
         <line className="today" x1={x(now.date)} x2={x(now.date)} y1="0" y2="36" />
@@ -109,7 +106,6 @@ export function Goals({ view }: { view: string }) {
   const saved = useRows('campaigns')
   const campaigns = saved ?? []
   const activities = useRows('activities') ?? []
-  const events = useRows('events') ?? []
   const blocks = useLiveQuery(() => db.blocks.filter((b) => b.done && b.deletedAt === null).toArray(), []) ?? NONE
   const monday = mondayOf(now.date)
   const thisWeek = useDays(monday, addDays(monday, 6)).flatMap((d) => d.blocks)
@@ -144,10 +140,10 @@ export function Goals({ view }: { view: string }) {
             {rows.map((g) => (
               <div key={g.campaign.id} className="campaign">
                 <small>{g.campaign.title}</small>
-                <Band {...g} events={events} />
+                <Band {...g} />
               </div>
             ))}
-            <p className="key">Width is hours put in lately. Dashes are what is left. The diamond is the deadline. Shaded: holiday.</p>
+            <p className="key">Width is hours put in lately. Dashes are what is left. The diamond is the deadline.</p>
           </section>
         )}
         {won.length > 0 && (

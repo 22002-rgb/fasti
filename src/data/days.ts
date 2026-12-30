@@ -1,5 +1,5 @@
 import {
-  anchors, coveredRules, type DayRule, dayTypesOf, type Every, isHoliday, PICK, ruleLabel, ruleOn, RULE, typeOn,
+  anchors, coveredRules, type DayRule, dayTypesOf, type Every, PICK, ruleLabel, ruleOn, RULE, typeOn,
 } from '../../shared/daytypes'
 import { originOf } from '../../shared/ordo'
 import type { PlanItem, Template } from '../../shared/records'
@@ -23,7 +23,7 @@ async function tidy(tx: Tx, today: string) {
   const changed = await db.blocks.where('date').aboveOrEqual(today)
     .filter((b) => b.deletedAt === null && !b.done && originOf(b.id)?.kind === 'type').toArray()
   for (const b of changed) {
-    const type = plan.templates.find((t) => t.deletedAt === null && t.id === typeOn(b.date, plan.types, plan.events))
+    const type = plan.templates.find((t) => t.deletedAt === null && t.id === typeOn(b.date, plan.types))
     // Void, so that if the type comes back its block does too.
     if (!type?.items.some((i) => i.id === originOf(b.id)!.itemId)) await tx.patch('blocks', b.id, { deletedAt: Date.now(), void: true })
   }
@@ -43,11 +43,7 @@ export const setDays = (dates: string[], type: Template | null, every: Every | n
   return change(`${what}: ${label.toLowerCase().replace(/\b(mon|tue|wed|thu|fri|sat|sun)\b/g, (d) => d[0].toUpperCase() + d.slice(1))}`, null, async (tx) => {
     const { rules, picks } = await loadTypes()
     if (every) {
-      const events = await db.events.toArray()
-      for (const d of dates)
-        // A holiday pauses what comes round, but not a day picked by hand.
-        if (isHoliday(d, events)) await tx.put('prefs', PICK + d, { value: typeId })
-        else if (picks.has(d)) await tx.remove('prefs', PICK + d)
+      for (const d of dates) if (picks.has(d)) await tx.remove('prefs', PICK + d)
       await saveRule(tx, { id: crypto.randomUUID(), typeId, ...every, dates: anchors(dates, every), until, made: Date.now() })
       for (const r of coveredRules((await loadTypes()).rules, today)) await stop(tx, r, today)
     } else {

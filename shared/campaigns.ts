@@ -1,4 +1,5 @@
 import type { Activity, Block, Campaign } from './records'
+import { byDue } from './activities'
 import { endOf } from './layout'
 import { addDays, daysBetween, formatLength, mondayOf } from './time'
 
@@ -25,6 +26,28 @@ export function progress(campaign: Campaign, activities: Activity[], blocks: Blo
     else if (b.date > now.date || (b.date === now.date && endOf(b) > now.minute)) planned += b.lengthMin
   }
   return { done, planned }
+}
+
+/**
+ * For each goal behind its weekly hours, the next of its tasks by id, with the goal's name. A goal
+ * is behind once the days gone have not had their share and what is planned will not make it up.
+ */
+export function nextForGoals(
+  campaigns: Campaign[], activities: Activity[],
+  /** Everything on this week. */
+  blocks: Block[], now: { date: string; minute: number }, isStarred: (a: Activity) => boolean,
+): Map<string, string> {
+  const out = new Map<string, string>()
+  const monday = mondayOf(now.date)
+  for (const c of campaigns) {
+    if (c.deletedAt !== null || c.status !== 'active' || !c.weeklyTarget) continue
+    const { done, planned } = progress(c, activities, blocks, now)
+    const gone = daysBetween(c.startDate > monday ? c.startDate : monday, now.date)
+    if (done >= (c.weeklyTarget * gone) / 7 || done + planned >= c.weeklyTarget) continue
+    const mine = activities.filter((a) => a.campaignId === c.id && a.doneAt === null && a.deletedAt === null).sort(byDue)
+    if (mine[0] && !mine.some(isStarred)) out.set(mine[0].id, c.title)
+  }
+  return out
 }
 
 /** What an achieved goal took, such as "41h across 96 days". */

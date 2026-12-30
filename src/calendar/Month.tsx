@@ -2,7 +2,7 @@ import { DAY_NAMES, formatTime, mondayOf, addDays } from '../../shared/time'
 import { useApp } from '../ui/app'
 import { Swatch } from '../ui/fields'
 import { addMonths, monthName } from './dates'
-import { type Day, named, onHoliday } from './useDays'
+import { type Day, named } from './useDays'
 
 const flag = (on: unknown) => (on ? '' : undefined)
 
@@ -19,7 +19,7 @@ function Cell({ day, dim }: { day: Day; dim: boolean }) {
   return (
     <button
       type="button" className="cell" aria-label={named(day)} title={named(day)} onClick={() => open({ kind: 'day', date: day.date })}
-      data-dim={flag(dim)} data-today={flag(day.date === now.date)} data-holiday={flag(onHoliday(day))}
+      data-dim={flag(dim)} data-today={flag(day.date === now.date)}
     >
       <b>{Number(day.date.slice(8))}{day.type && <small><Swatch hue={day.type.hue ?? 0} />{day.type.name}</small>}</b>
       {lines.slice(0, most).map((l) => (
@@ -59,8 +59,8 @@ export function Year({ days, onMonth }: { days: Day[]; onMonth: (month: string) 
                   return (
                     <button
                       key={d} type="button" aria-label={named(day)} title={named(day)} onClick={() => open({ kind: 'day', date: d })}
-                      data-today={flag(d === now.date)} data-holiday={flag(onHoliday(day))} data-busy={flag(day.blocks.length)}
-                      data-marked={flag(day.campaigns.length || day.due.length || day.events.some((e) => e.kind !== 'holiday'))}
+                      data-today={flag(d === now.date)} data-busy={flag(day.blocks.length)}
+                      data-marked={flag(day.campaigns.length || day.due.length || day.events.length)}
                     >{Number(d.slice(8))}</button>
                   )
                 })}

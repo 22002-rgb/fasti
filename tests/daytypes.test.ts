@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { anchors, type DayRule, type Every, ruleLabel, runsOn } from '../shared/daytypes'
-import type { Template } from '../shared/records'
+import { type EventKind, isShown, type Template } from '../shared/records'
 import { addDays } from '../shared/time'
 import { changeBlock, setDone } from '../src/data/blocks'
 import { deleteType, endRule, newType, saveType, setDays } from '../src/data/days'
@@ -81,12 +81,11 @@ describe('types of day', () => {
     await endRule(r, on(10))
     expect([await labels(on(7)), await labels(on(14))]).toEqual([['Lecture@600'], []])
   })
-  it('pause for holidays, unless a day there was picked', async () => {
-    await change('', null, (tx) => tx.add('events', { title: 'Break', kind: 'holiday', startDate: on(5), endDate: on(16) }))
+  it('run straight through a holiday saved before those went', async () => {
+    await change('', null, (tx) => tx.add('events', { title: 'Break', kind: 'holiday' as EventKind, startDate: on(5), endDate: on(16) }))
     await setDays([TUE], await type('uni'), WEEKLY, null, TUE)
-    expect([await labels(on(7)), await labels(on(21))]).toEqual([[], ['Lecture@600']])
-    await setDays([on(8)], await type('rest'), WEEKLY, null, TUE)
-    expect([await labels(on(8)), await labels(on(15)), await labels(on(22))]).toEqual([['Walk@600'], [], ['Walk@600']])
+    expect([await labels(on(7)), await labels(on(21))]).toEqual([['Lecture@600'], ['Lecture@600']])
+    expect((await db.events.toArray()).filter(isShown)).toEqual([])
   })
   it('take changes made to one day with them when the type goes, and bring back the plan with it', async () => {
     await setDays([TUE, on(1)], await type('uni'), null, null, TUE)

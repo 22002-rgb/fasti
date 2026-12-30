@@ -217,115 +217,74 @@ aside h2 {
 }
 
 
-/* What the day must have */
-.must {
-  padding: 0.8rem 0.9rem 0.85rem;
-  background: #fff;
-  border: 1px solid var(--stone);
-  border-top: 3px solid var(--oxblood);
-  border-radius: var(--radius);
-  transition: border-color var(--quick);
-}
-.must[data-won] {
-  border-top-color: var(--bronze);
-}
-.must h2 {
+/* Habits, at one tick each */
+:is(.habits, aside section) > h2 {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin: 0;
+  gap: 0.6rem;
+  min-height: 32px;
 }
-.must[data-won] h2 {
-  color: #80632b;
-}
-.must h2 span {
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.must h2 small {
-  font-size: 0.9375rem;
-}
-.must ul {
-  margin: 0.25rem 0 0.1rem;
+.habits ul {
+  margin: 0.15rem 0 0;
   padding: 0;
   list-style: none;
 }
-.must .todo-body {
-  flex-wrap: wrap;
-  gap: 0 0.6rem;
-  min-height: 38px;
-}
-.must div.todo-body {
+.habits div.todo-body {
   cursor: default;
 }
-.must .todo-body span {
-  font-weight: 550;
-}
-.must .run {
-  min-width: 3.6rem;
-  text-align: right;
+.habits small {
   font-variant-numeric: tabular-nums;
 }
-.must [data-kept] .todo-body span {
+.habits [data-kept] .todo-body span {
   color: var(--quiet);
-  font-weight: 400;
 }
-.must .circle[aria-checked='true'] i {
+.habits .circle[aria-checked='true'] i {
   background: var(--bronze);
   border-color: var(--bronze);
 }
-.must li:not(:has(.circle, .lead)) {
-  margin-left: 0;
-}
-.must .key {
-  margin-top: 0.4rem;
-}
-.tiles {
-  display: grid;
-  gap: 0.4rem;
-  margin-top: 0.5rem;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--stone);
-}
-.tiles > div {
-  display: grid;
-  grid-template-columns: repeat(14, 1fr);
-  gap: 3px;
-}
-.tiles button {
-  display: flex;
-  align-items: end;
-  height: 20px;
-  padding: 0;
-  overflow: hidden;
-  background: var(--stone);
-  border-radius: 3px;
-}
-.tiles button[data-today] {
-  box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 2.5px var(--quiet);
-}
-.tiles i {
-  width: 100%;
-  background: #cbbd9c;
-  transition: height var(--quick);
-}
-.tiles [data-won] i {
-  background: var(--bronze);
-}
-.tiles b {
-  color: var(--ink);
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0 0.7rem;
+  font-size: var(--small);
   font-weight: 600;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
 }
-.panel .must {
-  margin: -0.4rem 0 0;
-  padding: 0;
-  background: none;
-  border: 0;
+.place .icon,
+.star-mark .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--bronze);
+  fill: currentColor;
 }
-.panel .must h2 {
+.star-mark {
+  flex: none;
+  display: grid;
+}
+.star-mark[data-met] .icon {
+  color: var(--edge);
+}
+.day-sheet {
+  display: grid;
+  gap: 1rem;
+}
+.day-sheet .habits h2 {
   padding-right: 3rem;
+}
+.day-sheet .todo {
+  margin-left: -0.6rem;
+}
+.day-sheet .todo-body {
+  min-height: 44px;
+}
+.day-sheet .place {
+  justify-content: center;
+  min-height: 44px;
 }
 
 /* Tasks beside the day */

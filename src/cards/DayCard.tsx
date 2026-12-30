@@ -10,15 +10,14 @@ import { Icon } from '../ui/Icon'
 import { DayBox } from '../ui/typed'
 
 const KINDS: { value: EventKind; label: string }[] = [
-  { value: 'holiday', label: 'Holiday, pauses day types' },
-  { value: 'semester', label: 'Term date' },
   { value: 'deadline', label: 'Deadline' },
+  { value: 'semester', label: 'Term date' },
   { value: 'other', label: 'Other' },
 ]
 
 function MarkForm({ date }: { date: string }) {
   const { run } = useApp()
-  const [event, setEvent] = useState({ title: '', endDate: date, kind: 'holiday' as EventKind })
+  const [event, setEvent] = useState({ title: '', endDate: date, kind: 'deadline' as EventKind })
   return (
     <form
       onSubmit={async (e) => {
@@ -39,7 +38,7 @@ function MarkForm({ date }: { date: string }) {
   )
 }
 
-/** Everything about one day: what is on it, its type, and holidays or dates to mark. */
+/** Everything about one day: what is on it, its type, and any date to mark. */
 export function DayCard({ date, onClose }: { date: string; onClose: () => void }) {
   const { run, goDay, open, add, now } = useApp()
   const { page } = usePage()
@@ -61,7 +60,7 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
           <ul className="lines">
             {day.events.map((e) => (
               <li key={e.id}>
-                <span>{e.title} <small>{e.endDate > e.startDate ? `${shortDate(e.startDate)} to ${shortDate(e.endDate)}` : e.kind}</small></span>
+                <span>{e.title} <small>{e.endDate > e.startDate ? `${shortDate(e.startDate)} to ${shortDate(e.endDate)}` : KINDS.find((k) => k.value === e.kind)?.label}</small></span>
                 <button type="button" className="icon-button" aria-label={`Remove ${e.title}`} onClick={() => void run(change(`Removed ${e.title}`, null, (tx) => tx.remove('events', e.id)))}><Icon name="close" /></button>
               </li>
             ))}
@@ -85,7 +84,7 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
           <AddLine label="Save this day as a type" button="Save" onAdd={(name) => void run(newType(name, copyItems(day.blocks)))} />
         )}
         <details className="more">
-          <summary>Mark a holiday or date</summary>
+          <summary>Mark a date</summary>
           <MarkForm date={date} />
         </details>
       </div>

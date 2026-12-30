@@ -151,9 +151,9 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
   // Long enough for a wrong fifth to turn up.
   await new Promise((ok) => setTimeout(ok, 1500))
   const notices = got.map((g) => JSON.parse(g) as { title: string; body: string; date: string; checkin?: { date: string; many: boolean } })
-  expect(notices.map((n) => n.title).filter((t) => !t.includes('to win the day')).sort()).toEqual(['Dentist', 'Lunch', 'Swim'])
+  expect(notices.map((n) => n.title).filter((t) => !t.includes('left today')).sort()).toEqual(['Dentist', 'Lunch', 'Swim'])
   expect(notices.find((n) => n.title === 'Dentist')!.body).toMatch(/^In 10m · /)
-  const checkin = notices.find((n) => n.title === '2 left to win the day')!
+  const checkin = notices.find((n) => n.title === '2 left today')!
   expect(checkin).toMatchObject({ body: 'No games, No scrolling', date: today, checkin: { date: today, many: true } })
 
   // "All kept", pressed on the notification, is saved and reaches the devices. What was already ticked stays one tick.

@@ -18,8 +18,8 @@ describe('typed boxes', () => {
     expect(all(readTime, ['', 'soon', '25:00', '6:75', '13pm'])).toEqual(Array(5).fill(undefined))
   })
   it('read lengths, to the nearest quarter', () => {
-    expect(all(readLength, ['45m', '1h 30m', '1h30', '1:30', '1.5h', '90', '2', '20m', '1 hour', '5m'])).toEqual([45, 90, 90, 90, 90, 90, 120, 15, 60, 15])
-    expect(all(readLength, ['', '0', 'long', '30h'])).toEqual(Array(4).fill(undefined))
+    expect(all((t) => readLength(t), ['45m', '1h 30m', '1h30', '1:30', '1.5h', '90', '2', '20m', '1 hour', '5m'])).toEqual([45, 90, 90, 90, 90, 90, 120, 15, 60, 15])
+    expect(all((t) => readLength(t), ['', '0', 'long', '30h'])).toEqual(Array(4).fill(undefined))
   })
   it('read days', () => {
     const day = (t: string) => readDay(t, '2026-12-29')

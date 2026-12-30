@@ -1,10 +1,16 @@
-import { MustDo } from '../today/MustDo'
+import { useDay } from '../today/Planner'
+import { DaySheet } from '../today/Todo'
 import { useApp, usePage, useRows } from '../ui/app'
 import { Panel } from '../ui/fields'
 import { TaskCard, TaskPeek } from './ActivityCard'
 import { BlockCard } from './BlockCard'
 import { DayCard } from './DayCard'
 import { ListsCard } from './ListsCard'
+
+function Sheet({ date }: { date: string }) {
+  const day = useDay(date)
+  return day && <DaySheet date={date} blocks={day.blocks} />
+}
 
 /** Shows whichever card is open, over any screen. */
 export function Cards() {
@@ -20,7 +26,7 @@ export function Cards() {
       const Card = page === 'tasks' ? TaskCard : TaskPeek
       return activity && <Card key={activity.id} activity={activity} onClose={close} />
     }
-    case 'must': return <Panel title="Must do" onClose={close} bare><MustDo date={card.date} /></Panel>
+    case 'sheet': return <Panel title="Left today" onClose={close} bare><Sheet date={card.date} /></Panel>
     case 'day': return <DayCard key={card.date} date={card.date} onClose={close} />
     case 'lists': return <ListsCard onClose={close} />
   }

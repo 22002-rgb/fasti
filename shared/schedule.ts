@@ -1,4 +1,5 @@
-import { type Daily, isKept, mustsOn } from './daily'
+import { readingOn } from './books'
+import { type Daily, mustKept, mustsOn } from './daily'
 import { endOf } from './layout'
 import type { Block } from './records'
 import { addDays, DAY_START, formatLength, formatTime } from './time'
@@ -49,19 +50,21 @@ export const dayIn = (timeZone: string, at: number) => localIn(timeZone, at - DA
 export const DAILY_PREF = 'daily'
 export const DAILY_TIME = 21 * 60
 
-/** One a day, at the chosen time, naming whatever must still be done. None once the day is won. */
+/** One a day, at the chosen time, naming whatever is still left of it. None once nothing is. */
 export function dailyNotices(daily: Daily, timeZone: string, from: number, to: number, minute: number | null): Notice[] {
   if (minute === null) return []
   const out: Notice[] = []
   for (const date of remindDates(timeZone, from, to)) {
     const at = momentOf(timeZone, date, minute)
     if (at <= from || at > to) continue
-    const left = mustsOn(date, date, daily).filter((m) => !isKept(m, date, daily))
+    const musts = mustsOn(date, date, daily).filter((m) => !mustKept(m, date, daily))
+    const reading = readingOn(daily.books, date).filter((r) => r.read < r.share)
+    const left = [...musts.map((m) => m.title), ...reading.map((r) => `${r.title} ${formatLength(r.share - r.read)}`)]
     if (!left.length) continue
     out.push({
-      at, date, tag: 'daily', title: left.length === 1 ? '1 left to win the day' : `${left.length} left to win the day`,
-      body: left.map((m) => m.title).join(', '),
-      ...(left.every((m) => m.vow) && { checkin: { date, many: left.length > 1 } }),
+      at, date, tag: 'daily', title: `${left.length} left today`,
+      body: left.join(', '),
+      ...(!reading.length && musts.every((m) => m.vow) && { checkin: { date, many: left.length > 1 } }),
     })
   }
   return out

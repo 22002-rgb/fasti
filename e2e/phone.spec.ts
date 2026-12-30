@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.open').first()).toBeVisible()
 })
 const add = async (page: Page, text: string) => {
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.keyboard.press('n')
   await page.getByLabel('What to add').fill(text)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Add' })).toBeHidden()
@@ -39,15 +39,20 @@ test('a tap on open time offers your tasks, and a block opens to its time', asyn
   await expect(page.locator('.block')).toContainText('1h')
 })
 
-test('what must be done is ticked from the day', async ({ page }) => {
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+test('what is left of the day is ticked from it, and given a time in one press', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0)
+  await expect(page.locator('.tally')).toHaveCount(0)
+  // Open time adds a task too, once its time is taken off.
+  await page.locator('.open').last().click()
   await page.getByLabel('What to add').fill('Essay')
-  await page.getByRole('button', { name: 'Must do today' }).click()
-  await page.getByLabel('What to add').press('Enter')
-  await expect(page.locator('.tally')).toHaveText('Must do 0/1')
+  await page.getByLabel('Time').fill('')
+  await page.getByRole('button', { name: /^Star it for/ }).click()
+  await page.getByRole('region', { name: 'Add' }).getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.locator('.tally')).toHaveText('1 left')
   await page.locator('.tally').click()
-  await page.getByRole('checkbox', { name: 'Essay done' }).click()
-  await expect(page.getByRole('region', { name: 'Must do' }).last()).toContainText('Day won')
+  await page.getByRole('button', { name: 'Place 1' }).click()
+  await expect(page.locator('.block .label')).toHaveText('Essay')
+  await page.locator('.panel').getByRole('checkbox', { name: 'Essay done' }).click()
   await expect(page.locator('.tally')).toHaveText('Day won')
 })
 test('nothing is wider than the screen', async ({ page }) => {

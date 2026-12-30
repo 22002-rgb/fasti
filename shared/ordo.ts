@@ -1,12 +1,11 @@
 import { overlaps } from './layout'
-import { type DayTypes, isHoliday, typeOn } from './daytypes'
-import type { Block, CalendarEvent, Cycle, CycleItem, PlanItem, Template } from './records'
+import { type DayTypes, typeOn } from './daytypes'
+import type { Block, Cycle, CycleItem, PlanItem, Template } from './records'
 import { daysBetween, mondayOf, weekday } from './time'
 
 export interface Plan {
   cycles: Cycle[]
   templates: Template[]
-  events: CalendarEvent[]
   types: DayTypes
 }
 export type Origin =
@@ -48,7 +47,7 @@ const runsOn = (i: CycleItem, week: number, date: string) =>
   (i.from === null || i.from <= date) && (i.until === null || date <= i.until)
 
 export const typeOf = (date: string, plan: Plan): Template | null => {
-  const id = typeOn(date, plan.types, plan.events)
+  const id = typeOn(date, plan.types)
   return plan.templates.find((t) => t.id === id && t.deletedAt === null) ?? null
 }
 
@@ -56,7 +55,6 @@ export const typeOf = (date: string, plan: Plan): Template | null => {
 export function occurrences(date: string, plan: Plan): Block[] {
   const type = typeOf(date, plan)
   const out = (type?.items ?? []).map((i) => toBlock(i, occurrenceId('t', type!.id, i.id, date), date))
-  if (isHoliday(date, plan.events)) return out
   for (const cycle of plan.cycles) {
     const week = cycle.deletedAt === null ? cycleWeek(cycle, date) : null
     if (week === null) continue
