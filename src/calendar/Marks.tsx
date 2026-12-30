@@ -23,8 +23,8 @@ export function Marks({ day, most = 99, full }: { day: Day; most?: number; full?
   ]
   return (
     <div className="marks">
-      {day.clashes.length > 0 && <button type="button" className="mark-clash" onClick={openDay}>No room for {day.clashes.map((c) => c.label).join(', ')}</button>}
       {marks.length > most ? [...marks.slice(0, most - 1), <button key="more" type="button" onClick={openDay}>+{marks.length - most + 1} more</button>] : marks}
+      {day.clashes.length > 0 && <button type="button" className="mark-clash" onClick={openDay}>No room for {day.clashes.map((c) => c.label).join(', ')}</button>}
     </div>
   )
 }

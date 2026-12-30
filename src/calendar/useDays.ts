@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { byDue, dueOf } from '../../shared/activities'
 import { resolveDay } from '../../shared/ordo'
-import type { Activity, Block, CalendarEvent, Campaign } from '../../shared/records'
+import type { Activity, Block, CalendarEvent, Campaign, Template } from '../../shared/records'
 import { addDays, formatDate } from '../../shared/time'
 import { db } from '../data/db'
 import { loadPlan } from '../data/store'
@@ -12,6 +12,8 @@ export interface Day {
   blocks: Block[]
   /** Repeated blocks that no longer fit. */
   clashes: Block[]
+  /** What type of day it is, if any. */
+  type: Template | null
   events: CalendarEvent[]
   campaigns: Campaign[]
   due: Activity[]
@@ -46,7 +48,7 @@ export const onHoliday = (d: Day) => d.events.some((e) => e.kind === 'holiday')
 /** A day in words, for screen readers and tooltips. */
 export const about = (d: Day) =>
   [
-    ...d.events.map((e) => e.title), ...d.campaigns.map((c) => `${c.title} deadline`), ...d.due.map((a) => `${a.title} due`),
+    ...(d.type ? [d.type.name] : []), ...d.events.map((e) => e.title), ...d.campaigns.map((c) => `${c.title} deadline`), ...d.due.map((a) => `${a.title} due`),
     d.blocks.length ? `${d.blocks.length} ${d.blocks.length === 1 ? 'block' : 'blocks'}` : '',
   ].filter(Boolean).join(', ')
 export const named = (d: Day) => [formatDate(d.date), about(d)].filter(Boolean).join(': ')

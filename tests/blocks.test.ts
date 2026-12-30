@@ -7,7 +7,7 @@ import { type Moved, nearestFit, overlaps, squeezeIn, stretch } from '../shared/
 
 const DATE = '2026-12-29'
 const fields = (startMin: number, lengthMin: number, label = 'Read'): BlockFields => ({
-  date: DATE, startMin, lengthMin, label, activityId: null, ink: false, done: false,
+  date: DATE, startMin, lengthMin, label, activityId: null, done: false,
 })
 beforeEach(() => db.blocks.clear())
 const addBlock = async (f: BlockFields) => {

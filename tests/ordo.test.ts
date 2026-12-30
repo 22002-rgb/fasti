@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Cycle } from '../shared/records'
 import { addDays } from '../shared/time'
-import { addBlock, deleteFromNow, makeUsual, changeBlock, deleteBlock, setDone } from '../src/data/blocks'
+import { addBlock, deleteFromNow, changeBlock, deleteBlock } from '../src/data/blocks'
 import { db } from '../src/data/db'
 import { blocksOn, change, dayOn, undo } from '../src/data/store'
 
@@ -13,7 +13,7 @@ const A2 = addDays(A, 14)
 const A3 = addDays(A, 28)
 const lecture = {
   id: 'lec', week: 0, weekday: 1, startMin: 600, lengthMin: 120, label: 'Lecture',
-  ink: true, activityId: null, from: null, until: null,
+  activityId: null, from: null, until: null,
 }
 const cycle: Omit<Cycle, 'id' | 'updatedAt' | 'deletedAt'> = {
   name: 'Semester', weeks: 2, startDate: '2027-03-01', endDate: '2027-06-30', items: [lecture], templates: {},
@@ -26,9 +26,8 @@ beforeEach(async () => {
 })
 
 describe('a fortnightly lecture', () => {
-  it('appears every second week, in ink, within its dates', async () => {
+  it('appears every second week, within its dates', async () => {
     expect(await labels(A)).toEqual(['Lecture@600'])
-    expect((await blocksOn(A))[0].ink).toBe(true)
     expect(await labels(B)).toEqual([])
     expect(await labels(A2)).toEqual(['Lecture@600'])
     expect(await labels('2027-07-06')).toEqual([])
@@ -52,20 +51,6 @@ describe('a fortnightly lecture', () => {
     await undo(gone!)
     expect(await labels(A)).toEqual(['Lecture@600'])
   })
-  it('changes all from now, leaves the past, and keeps later one-offs', async () => {
-    await setDone((await blocksOn(A))[0], true)
-    await changeBlock((await blocksOn(A3))[0], { startMin: 1200 }, 'Moved')
-    const [b] = await blocksOn(A2)
-    await changeBlock(b, { startMin: 900 }, 'Moved')
-    const step = await makeUsual((await blocksOn(A2))[0])
-    expect(await labels(A)).toEqual(['Lecture@600'])
-    expect(await labels(A2)).toEqual(['Lecture@900'])
-    expect(await labels(A3)).toEqual(['Lecture@1200'])
-    expect(await labels(addDays(A3, 14))).toEqual(['Lecture@900'])
-    await undo(step!)
-    expect(await labels(addDays(A3, 14))).toEqual(['Lecture@600'])
-    expect(await labels(A2)).toEqual(['Lecture@900'])
-  })
   it('deletes all from now', async () => {
     const [b] = await blocksOn(A2)
     await deleteFromNow(b)
@@ -73,7 +58,7 @@ describe('a fortnightly lecture', () => {
   })
   it('refuses a block on top of it, and reports a clash rather than overlapping', async () => {
     const at = (date: string) => ({
-      date, startMin: 630, lengthMin: 60, label: 'Tea', activityId: null, ink: false, done: false,
+      date, startMin: 630, lengthMin: 60, label: 'Tea', activityId: null, done: false,
     })
     await expect(addBlock(at(A))).rejects.toThrow('already there')
     await addBlock(at(B))
@@ -81,10 +66,5 @@ describe('a fortnightly lecture', () => {
     const day = await dayOn(B)
     expect(day.blocks.map((b) => b.label)).toEqual(['Tea'])
     expect(day.clashes.map((b) => b.label)).toEqual(['Lecture'])
-  })
-  it('brings in day templates', async () => {
-    await change('', null, (tx) => tx.add('templates', { name: 'Uni day', items: [{ ...lecture, id: 't1', label: 'Study' }] }, 'tp'))
-    await change('', null, (tx) => tx.patch('cycles', 'cy', { templates: { '1-1': 'tp' } }))
-    expect(await labels(B)).toEqual(['Study@600'])
   })
 })

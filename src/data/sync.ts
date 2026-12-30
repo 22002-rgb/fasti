@@ -1,6 +1,6 @@
 import { type SyncRecord, type SyncResponse, TABLES, type TableName } from '../../shared/records'
 import { api, ApiError } from './api'
-import { alignKinds, db } from './db'
+import { alignKinds, alignPatterns, alignVows, db } from './db'
 import { settleDay } from './store'
 
 const BATCH = 200
@@ -50,6 +50,8 @@ async function receive(res: SyncResponse, sent: SyncRecord[]) {
     }
     for (const d of days) await settleDay(d)
     if (res.changes.some((c) => c.table === 'tabs' || c.table === 'activities')) await alignKinds()
+    if (res.changes.some((c) => c.table === 'vows')) await alignVows()
+    if (res.changes.some((c) => c.table === 'cycles')) await alignPatterns()
     await db.settings.put({ key: 'rev', value: res.rev })
   })
 }

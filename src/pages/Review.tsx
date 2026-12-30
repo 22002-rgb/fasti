@@ -1,20 +1,20 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { dueOf } from '../../shared/activities'
 import { progress } from '../../shared/campaigns'
+import { isKept, isWon, type Must, mustsOn, scoreOn } from '../../shared/daily'
 import { endOf } from '../../shared/layout'
-import { finishedTasks, habitDays, stillOpen } from '../../shared/review'
+import { finishedTasks, stillOpen } from '../../shared/review'
 import { addDays, DAY_NAMES, fastiNow, formatDate, formatLength, mondayOf } from '../../shared/time'
 import { titleOf } from '../calendar/dates'
 import { onHoliday, useDays } from '../calendar/useDays'
 import { Due, Lead } from '../cards/ActivityCard'
-import { dayNotes } from '../data/prefs'
+import { useDaily } from '../today/useDaily'
 import { useApp, useRows } from '../ui/app'
 import { Icon } from '../ui/Icon'
 import { Bar } from '../ui/Shell'
 import { Meter, weekLine } from './Goals'
 
-const DOTS = { held: 'held', slipped: 'slipped', blank: 'not answered' }
+const MARKS = { kept: 'kept', missed: 'missed', open: 'not yet', none: 'not asked' }
 const dayOf = (at: number) => fastiNow(new Date(at)).date
 const lengthOf = (blocks: { lengthMin: number }[]) => blocks.reduce((n, b) => n + b.lengthMin, 0)
 const plural = (n: number, one: string) => (n === 1 ? one : `${one}s`)
@@ -26,30 +26,32 @@ export function Review() {
   const [week, setWeek] = useState(thisWeek)
   const end = addDays(week, 6)
   const all = useDays(week, addDays(week, 13))
-  const notes = useLiveQuery(() => dayNotes(week, end), [week])
+  const daily = useDaily()
   const activities = useRows('activities') ?? []
-  const habits = (useRows('vows') ?? []).filter((v) => v.active).sort((a, b) => a.name.localeCompare(b.name))
-  const checkins = useRows('checkins') ?? []
   const goals = (useRows('campaigns') ?? []).filter((c) => c.status === 'active').sort((a, b) => a.deadline.localeCompare(b.deadline))
 
   const days = all.filter((d) => d.date <= end).map((d) => {
     const done = d.blocks.filter((b) => b.done)
-    return { ...d, minutes: lengthOf(done), count: done.length, won: notes?.get(d.date)?.won ?? '' }
+    return { ...d, minutes: lengthOf(done), count: done.length, score: daily && d.date <= now.date ? scoreOn(d.date, now.date, daily) : null }
   })
   const coming = all.filter((d) => d.date > end)
   const blocks = days.flatMap((d) => d.blocks)
   const most = Math.max(60, ...days.map((d) => d.minutes))
   const total = days.reduce((n, d) => n + d.minutes, 0)
   const done = finishedTasks(activities, blocks, week, end, dayOf)
-  const marks = habits.map((v) => ({ habit: v, days: habitDays(v, checkins, days.map((d) => d.date)) }))
-  const answered = marks.flatMap((m) => m.days).filter((d) => d !== 'blank')
-  const held = answered.filter((d) => d === 'held').length
+  const won = days.filter((d) => d.score && isWon(d.score)).length
+  const asked = days.filter((d) => d.score && d.score.total > 0).length
+  // Everything that had to be kept daily that week, with the days it was.
+  const each = new Map<string, Must>()
+  if (daily) for (const d of days) for (const m of mustsOn(d.date, now.date, daily)) if (m.vow || m.activity!.kind === 'routine') each.set(m.id, m)
+  const markOf = (m: Must, date: string) =>
+    !daily || date > now.date || !mustsOn(date, now.date, daily).some((x) => x.id === m.id) ? 'none' : isKept(m, date, daily) ? 'kept' : date === now.date ? 'open' : 'missed'
   const ahead = all.flatMap((d) => d.blocks).filter((b) => b.date > now.date || (b.date === now.date && endOf(b) > now.minute))
   const waiting = stillOpen(activities, ahead, end)
   const figures: [string, string][] = [
     [total ? formatLength(total) : '0h', 'finished'],
     [String(done.length), `${plural(done.length, 'task')} done`],
-    ...(answered.length ? [[`${held} of ${answered.length}`, 'habit days held'] as [string, string]] : []),
+    ...(asked ? [[`${won} of ${asked}`, 'days won'] as [string, string]] : []),
     [String(waiting.length), 'still open'],
   ]
 
@@ -69,13 +71,12 @@ export function Review() {
         <section className="days" aria-label="Day by day">
           {days.map((d, i) => (
             <a
-              key={d.date} href={d.date <= now.date ? `#close/${d.date}` : `#today/${d.date}`} data-today={d.date === now.date ? '' : undefined}
-              aria-label={`${formatDate(d.date)}: ${d.minutes ? `${formatLength(d.minutes)} finished` : 'nothing finished'}${d.won && `. ${d.won}`}`}
+              key={d.date} href={`#today/${d.date}`} data-won={d.score && isWon(d.score) ? '' : undefined} data-today={d.date === now.date ? '' : undefined}
+              aria-label={`${formatDate(d.date)}: ${d.minutes ? `${formatLength(d.minutes)} finished` : 'nothing finished'}${d.score && isWon(d.score) ? '. Day won' : ''}`}
             >
               <span className="tower"><i style={{ height: `${(d.minutes / most) * 100}%` }} /></span>
               <b>{DAY_NAMES[i]} {Number(d.date.slice(8))}</b>
               <small>{d.minutes ? formatLength(d.minutes) : d.date > now.date ? '' : 'None'}</small>
-              {d.won && <p>{d.won}</p>}
             </a>
           ))}
         </section>
@@ -92,23 +93,26 @@ export function Review() {
           })}
           {!goals.length && <p className="key">No goals yet. <a href="#goals/edit">Set one</a></p>}
         </section>
-        <section className="box" aria-label="Habits">
-          <h2>Habits</h2>
-          {habits.length > 0 && (
+        <section className="box" aria-label="Every day">
+          <h2>Every day</h2>
+          {each.size > 0 && (
             <table>
               <thead><tr><td />{DAY_NAMES.map((n) => <th key={n} scope="col" aria-label={n}>{n[0]}</th>)}<td /></tr></thead>
               <tbody>
-                {marks.map(({ habit, days: d }) => (
-                  <tr key={habit.id}>
-                    <th scope="row">{habit.name}</th>
-                    {d.map((m, i) => <td key={i}><i data-state={m} role="img" aria-label={DOTS[m]} /></td>)}
-                    <td>{d.filter((m) => m === 'held').length} of 7</td>
-                  </tr>
-                ))}
+                {[...each.values()].map((m) => {
+                  const marks = days.map((d) => markOf(m, d.date))
+                  return (
+                    <tr key={m.id}>
+                      <th scope="row">{m.title}</th>
+                      {marks.map((k, i) => <td key={i}><i data-state={k} role="img" aria-label={MARKS[k]} /></td>)}
+                      <td>{marks.filter((k) => k === 'kept').length} of {marks.filter((k) => k !== 'none').length}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           )}
-          {!habits.length && <p className="key">No habits yet.</p>}
+          {!each.size && <p className="key">Nothing to keep every day yet. <a href="#tasks/daily">Add something</a></p>}
         </section>
         <section className="box" aria-label="Done">
           <h2>Done</h2>

@@ -1,5 +1,6 @@
 import { DAY_NAMES, formatTime, mondayOf, addDays } from '../../shared/time'
 import { useApp } from '../ui/app'
+import { Swatch } from '../ui/fields'
 import { addMonths, monthName } from './dates'
 import { type Day, named, onHoliday } from './useDays'
 
@@ -20,7 +21,7 @@ function Cell({ day, dim }: { day: Day; dim: boolean }) {
       type="button" className="cell" aria-label={named(day)} title={named(day)} onClick={() => open({ kind: 'day', date: day.date })}
       data-dim={flag(dim)} data-today={flag(day.date === now.date)} data-holiday={flag(onHoliday(day))}
     >
-      <b>{Number(day.date.slice(8))}</b>
+      <b>{Number(day.date.slice(8))}{day.type && <small><Swatch hue={day.type.hue ?? 0} />{day.type.name}</small>}</b>
       {lines.slice(0, most).map((l) => (
         <span key={l.id} data-kind={l.kind}>{l.at && <small>{l.at}</small>}{l.text}</span>
       ))}

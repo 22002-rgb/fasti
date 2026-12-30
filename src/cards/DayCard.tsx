@@ -2,16 +2,16 @@ import { useState } from 'react'
 import type { EventKind } from '../../shared/records'
 import { formatDate, formatTime, shortDate } from '../../shared/time'
 import { useDays } from '../calendar/useDays'
-import { applyTemplate } from '../data/blocks'
+import { copyItems, newType, setDays } from '../data/days'
 import { change } from '../data/store'
 import { useApp, usePage, useRows } from '../ui/app'
-import { AddLine, Choice, Panel } from '../ui/fields'
+import { AddLine, Choice, Panel, Segments, Swatch } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { DayBox } from '../ui/typed'
 
 const KINDS: { value: EventKind; label: string }[] = [
-  { value: 'holiday', label: 'Holiday, pauses repeats' },
-  { value: 'semester', label: 'Semester date' },
+  { value: 'holiday', label: 'Holiday, pauses day types' },
+  { value: 'semester', label: 'Term date' },
   { value: 'deadline', label: 'Deadline' },
   { value: 'other', label: 'Other' },
 ]
@@ -39,7 +39,7 @@ function MarkForm({ date }: { date: string }) {
   )
 }
 
-/** Everything about one day: what is on it, its templates, and holidays or dates to mark. */
+/** Everything about one day: what is on it, its type, and holidays or dates to mark. */
 export function DayCard({ date, onClose }: { date: string; onClose: () => void }) {
   const { run, goDay, open, add, now } = useApp()
   const { page } = usePage()
@@ -74,35 +74,20 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
             )}
           </ul>
         )}
-        {templates.length > 0 && (
-          <div className="field" role="group" aria-label="Use a day template">
-            <span>Use a day template</span>
-            <div className="chips">
-              {templates.map((t) => (
-                <button key={t.id} type="button" onClick={() => { onClose(); void run(applyTemplate(t.name, t.items, date)) }}>{t.name}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        {day.blocks.length > 0 && (
-          <AddLine
-            label="Save this day as a template"
-            button="Save"
-            onAdd={(name) =>
-              void run(change(`Saved ${name}`, null, (tx) =>
-                tx.add('templates', {
-                  name,
-                  items: day.blocks.map(({ startMin, lengthMin, label, ink, activityId }) => ({
-                    id: crypto.randomUUID(), startMin, lengthMin, label, ink, activityId,
-                  })),
-                })))}
+        {templates.length > 0 ? (
+          <Segments
+            label="Type of day" value={day.type?.id ?? ''}
+            options={[...templates.map((t) => ({ value: t.id, label: <><Swatch hue={t.hue ?? 0} />{t.name}</> })), { value: '', label: 'Plain' }]}
+            onChange={(id) => id !== (day.type?.id ?? '') && void run(setDays([date], templates.find((t) => t.id === id) ?? null, null, null, now.date))}
           />
+        ) : <p className="key">Lay out a type of day once, such as a uni day, in <a href="#days">Day types</a>.</p>}
+        {day.blocks.length > 0 && (
+          <AddLine label="Save this day as a type" button="Save" onAdd={(name) => void run(newType(name, copyItems(day.blocks)))} />
         )}
         <details className="more">
           <summary>Mark a holiday or date</summary>
           <MarkForm date={date} />
         </details>
-        {date <= now.date && <a className="bar-link" href={`#close/${date}`} onClick={onClose}>Close {date === now.date ? 'the day' : 'this day'}</a>}
       </div>
     </Panel>
   )

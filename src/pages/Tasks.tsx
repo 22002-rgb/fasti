@@ -2,10 +2,13 @@ import type { ReactNode } from 'react'
 import { byDue, dueOf, KINDS } from '../../shared/activities'
 import type { Activity, Tab } from '../../shared/records'
 import { addDays, dayLabel } from '../../shared/time'
-import { Lead, useSaveActivity } from '../cards/ActivityCard'
+import { mustsOn, runOf } from '../../shared/daily'
+import { Lead, Star, useSaveActivity } from '../cards/ActivityCard'
 import { renameActivity } from '../data/blocks'
+import { change } from '../data/store'
+import { useDaily } from '../today/useDaily'
 import { useApp, useRows, useTabs } from '../ui/app'
-import { SavedText } from '../ui/fields'
+import { AddLine, SavedText } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { Bar } from '../ui/Shell'
 import { DayBox } from '../ui/typed'
@@ -29,8 +32,42 @@ function Row({ activity: a, list }: { activity: Activity; list?: string }) {
           <DayBox label={`Due date of ${a.title}`} hideLabel optional placeholder="No date" value={due} onChange={(dueDate) => save({ dueDate })} />
         </div>
       )}
+      {!done && <Star activity={a} />}
       <button type="button" className="icon-button" aria-label={`Open ${a.title}`} title="Notes, steps and goal" onClick={() => open({ kind: 'activity', id: a.id })}><Icon name="edit" /></button>
     </li>
+  )
+}
+
+/** Things to keep every day that need no time, such as no games. They show under Must do. */
+function EveryDay() {
+  const { now, run } = useApp()
+  const vows = (useRows('vows') ?? []).sort((a, b) => a.name.localeCompare(b.name))
+  const daily = useDaily()
+  if (!daily) return null
+  const musts = mustsOn(now.date, now.date, daily)
+  return (
+    <section aria-label="Every day">
+      <h2>Every day <small>Kept or not, one tick a day</small></h2>
+      <ul>
+        {vows.map((v) => {
+          const must = musts.find((m) => m.id === v.id)
+          const row = must ? runOf(must, now.date, daily) : 0
+          return (
+            <li key={v.id} className="task" data-quiet={v.active ? undefined : ''}>
+              <span className="lead"><Icon name="star" /></span>
+              <SavedText label={`Rename ${v.name}`} hideLabel required value={v.name} onSave={(name) => void run(change(`Renamed ${name}`, null, (tx) => tx.patch('vows', v.id, { name })))} />
+              {v.active ? <small>{row > 0 && `${row} ${row === 1 ? 'day' : 'days'}`}</small>
+                : <button type="button" className="quiet" onClick={() => void run(change(`Resumed ${v.name}`, null, (tx) => tx.patch('vows', v.id, { active: true })))}>Resume</button>}
+              <button type="button" className="icon-button" aria-label={`Delete ${v.name}`} title="Delete" onClick={() => void run(change(`Deleted ${v.name}`, null, (tx) => tx.remove('vows', v.id)))}><Icon name="trash" /></button>
+            </li>
+          )
+        })}
+      </ul>
+      <AddLine
+        label="Add something to keep every day"
+        onAdd={(name) => void run(change(`Added ${name}`, null, (tx) => tx.add('vows', { name, times: [], startCount: 0, active: true, since: now.date })))}
+      />
+    </section>
   )
 }
 
@@ -41,10 +78,11 @@ export function Tasks({ view }: { view: string }) {
   if (!tabs || !all) return null
   const live = all.filter((a) => a.doneAt === null)
   const nameOf = (a: Activity) => tabs.find((t) => t.id === a.tabId)?.name
-  const views = [['', 'All'], ...tabs.map((t) => [t.id, t.name]), ['upcoming', 'Upcoming'], ['done', 'Done']]
+  const views = [['', 'All'], ...tabs.map((t) => [t.id, t.name]), ['daily', 'Every day'], ['upcoming', 'Upcoming'], ['done', 'Done']]
   const title = views.find(([id]) => id === view)?.[1] ?? 'All'
 
   const groups: { name: string; rows: Activity[]; tab?: Tab }[] = (() => {
+    if (view === 'daily') return []
     if (view === 'upcoming') {
       const dated = live.filter((a) => dueOf(a) !== null).sort(byDue)
       const late = dated.filter((a) => dueOf(a)! < now.date)
@@ -91,7 +129,8 @@ export function Tasks({ view }: { view: string }) {
             </ul>
           </section>
         ))}
-        {groups.length === 0 && <p className="empty">{empty}</p>}
+        {(view === '' || view === 'daily') && <EveryDay />}
+        {groups.length === 0 && view !== 'daily' && <p className="empty">{empty}</p>}
       </main>
     </>
   )

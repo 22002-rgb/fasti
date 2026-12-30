@@ -151,42 +151,32 @@
 .pad:focus-within {
   border-color: var(--edge);
 }
-.pad:has(textarea:focus-visible) {
+.pad:has(.tiptap:focus) {
   border-color: var(--oxblood);
-}
-.panel .pad textarea {
-  field-sizing: content;
-  min-height: 3.2em;
-  max-height: 40dvh;
-  padding: 0;
-  font-size: 0.9375rem;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  resize: none;
 }
 .pad .steps {
   padding-top: 0.25rem;
   border-top: 1px solid var(--stone);
 }
-.panel .links-in {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.8rem;
-  margin: 0;
-  font-size: var(--small);
-  overflow-wrap: anywhere;
-}
 .task-view {
   display: grid;
-  justify-items: start;
   gap: 0.6rem;
+}
+.task-view .rich {
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+.task-view .quiet {
+  justify-self: start;
 }
 .task-view:empty {
   display: none;
 }
 .panel .task-view :is(p, .quiet) {
-  margin: 0;
+  margin-block: 0;
+}
+.panel .rich p {
+  margin-bottom: 0;
 }
 .task-view .key {
   display: flex;
@@ -199,18 +189,15 @@
 .task-view .quiet {
   margin-left: -0.25rem !important;
 }
+.card-title .star {
+  margin-right: -0.4rem;
+}
+.book-card .card-title {
+  margin-left: -0.6rem;
+}
 .card-title h2 {
   overflow-wrap: anywhere;
   font-size: 1.0625rem;
-}
-.panel .usual {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  margin: 0;
-  color: var(--quiet);
-  font-size: var(--small);
 }
 .edit-lists {
   margin-bottom: 1rem;

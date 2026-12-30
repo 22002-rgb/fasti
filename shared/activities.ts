@@ -1,6 +1,7 @@
 import { endOf } from './layout'
+import { isHtml, notesHtml } from './notes'
 import type { Activity, Block, Campaign, Kind, Tab } from './records'
-import { addDays } from './time'
+import { addDays, dayLabel } from './time'
 
 export const KINDS: { value: Kind; label: string; about: string }[] = [
   { value: 'task', label: 'To-do', about: 'Done once' },
@@ -16,6 +17,11 @@ export function guessKind(tab: Tab, activities: Activity[]): Kind {
   const mine = activities.filter((a) => a.tabId === tab.id && a.deletedAt === null)
   return mine.filter((a) => a.kind === 'routine').length * 2 > mine.length ? 'routine' : 'task'
 }
+
+/** The day a star is for: a routine from today on, anything else on the day it is due. */
+export const starFor = (kind: Kind, due: string | null, today: string) => (kind === 'routine' || !due || due < today ? today : due)
+export const starSays = (kind: Kind, due: string | null, today: string) =>
+  kind === 'routine' ? 'every day' : dayLabel(starFor(kind, due, today), today).replace(/^To/, 'to')
 
 /** A routine is never due. */
 export const dueOf = (a: Activity) => (a.kind === 'routine' ? null : a.dueDate)
@@ -34,10 +40,12 @@ export interface TodoGroups {
 /** The list beside a day, given that day's blocks and any others from today on. Things due more than a week away wait in Tasks. */
 export function todoGroups(
   activities: Activity[], tabs: Tab[], blocks: Block[], date: string, now: number,
+  /** Already shown above, under Must do. */
+  above: ReadonlySet<string> = new Set(),
 ): TodoGroups {
   const ahead = new Map<string, Block>()
   for (const b of blocks) if (b.activityId && (b.done || b.date !== date || endOf(b) > now)) ahead.set(b.activityId, b)
-  const live = activities.filter((a) => a.doneAt === null)
+  const live = activities.filter((a) => a.doneAt === null && !above.has(a.id))
   const isPlanned = (a: Activity) => a.kind === 'task' && ahead.has(a.id)
   const free = live.filter((a) => !isPlanned(a)).sort(byDue)
   const isDue = (a: Activity) => dueOf(a) !== null && dueOf(a)! <= date
@@ -59,7 +67,7 @@ export const padOf = (a: Activity) =>
   [
     a.notes, ...(a.links ?? []).map((l) => (l.label === l.url ? web(l.url) : `${l.label}: ${web(l.url)}`)),
     a.message, a.leftOff && `Left off: ${a.leftOff}`,
-  ].filter(Boolean).join('\n')
+  ].filter(Boolean).map((x, _, all) => (all.length > 1 && isHtml(a.notes) ? notesHtml(x as string) : x)).join(isHtml(a.notes) ? '' : '\n')
 /** Saving the page empties those boxes, as it now holds them. */
 export const savePad = (notes: string): Partial<Activity> => ({ notes, links: [], message: '', leftOff: '' })
 

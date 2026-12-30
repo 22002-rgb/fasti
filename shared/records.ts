@@ -12,7 +12,6 @@ export interface Block extends Base {
   lengthMin: number
   label: string
   activityId: string | null
-  ink: boolean
   done: boolean
   /** Minutes before it starts to send a reminder. Null follows the usual setting, and -1 means never. */
   remind?: number | null
@@ -48,6 +47,8 @@ export interface Activity extends Base {
   /** Where it came from, so smart notes can create items later. */
   source: string
   doneAt: number | null
+  /** The day it must be done, or for a routine the day from which it must be done daily. */
+  star?: string | null
 }
 
 export interface Tab extends Base {
@@ -57,15 +58,20 @@ export interface Tab extends Base {
   kind?: Kind
 }
 
+/** Something kept every day, such as no games. One tick a day. */
 export interface Vow extends Base {
   name: string
+  /** From when it was asked about several times a day. */
   times: number[]
-  /** Days already held before Fasti, for example in Res Gestae. */
+  /** Days already kept in a row before `since`. */
   startCount: number
   active: boolean
+  /** The day its daily ticks begin. `alignVows` fills it in on ones from before. */
+  since?: string
 }
 
 export interface Checkin extends Base {
+  /** What was kept: a vow, or a starred task. */
   vowId: string
   date: string
   time: number
@@ -77,7 +83,6 @@ export interface PlanItem {
   startMin: number
   lengthMin: number
   label: string
-  ink: boolean
   activityId: string | null
   remind?: number | null
 }
@@ -88,17 +93,21 @@ export interface CycleItem extends PlanItem {
   from: string | null
   until: string | null
 }
+/** A type of day, such as a uni day, laid out once. */
 export interface Template extends Base {
   name: string
   items: PlanItem[]
+  /** Which of a few quiet colours marks it on the calendar. */
+  hue?: number
 }
+/** Repeating blocks from before day types. They run until stopped, and no new ones are made. */
 export interface Cycle extends Base {
   name: string
   weeks: number
   startDate: string
   endDate: string
   items: CycleItem[]
-  /** Day templates by "week-weekday", such as "0-2". */
+  /** Day types by "week-weekday". `alignPatterns` moves them to rules of their own. */
   templates: Record<string, string>
 }
 
@@ -127,14 +136,6 @@ export interface CalendarEvent extends Base {
 
 export interface Pref extends Base {
   value: unknown
-}
-/** What is written about a day, kept as the pref "day|2027-03-02". */
-export interface DayNote {
-  /** The kind of day wanted, written the evening before. */
-  aim: string
-  /** What was accomplished, written that evening. */
-  won: string
-  closed: boolean
 }
 
 export interface Tables {

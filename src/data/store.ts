@@ -1,4 +1,5 @@
 import { isValidSlot, nearestFit, overlaps, gaps } from '../../shared/layout'
+import { dayTypesOf } from '../../shared/daytypes'
 import { type Plan, resolveDay } from '../../shared/ordo'
 import { type Block, TABLES, type TableName, type Tables } from '../../shared/records'
 import { SNAP } from '../../shared/time'
@@ -31,10 +32,10 @@ export interface Tx {
 const allTables = () => TABLES.map((t) => db[t])
 
 export async function loadPlan(): Promise<Plan> {
-  const [cycles, templates, events] = await Promise.all([
-    db.cycles.toArray(), db.templates.toArray(), db.events.toArray(),
+  const [cycles, templates, events, prefs] = await Promise.all([
+    db.cycles.toArray(), db.templates.toArray(), db.events.toArray(), db.prefs.toArray(),
   ])
-  return { cycles, templates, events }
+  return { cycles, templates, events, types: dayTypesOf(prefs) }
 }
 
 export async function dayOn(date: string) {

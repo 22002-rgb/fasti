@@ -123,22 +123,21 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
   const soon = new Date(Date.now() + (new Date().getUTCSeconds() > 50 ? 120_000 : 60_000))
   let time = soon.getUTCHours() * 60 + soon.getUTCMinutes()
   if (time < 300) time += 1440
-  const vow = (id: string) => ({
-    table: 'vows',
-    data: { id, name: id, times: [time], startCount: 0, active: true, updatedAt: Date.now(), deletedAt: null },
-  })
-  // Blocks with a reminder due at the same moment: one saved, one repeating, one by the usual setting. One says never.
+  // Blocks with a reminder due at the same moment: one saved, one from a type of day, one by the usual setting. One says never.
   const stamp = { updatedAt: Date.now(), deletedAt: null }
   const today = new Date(soon.getTime() - (time >= 1440 ? 86_400_000 : 0)).toISOString().slice(0, 10)
+  const vow = (id: string) => ({
+    table: 'vows',
+    data: { id, name: id, times: [], startCount: 0, active: true, since: today, updatedAt: Date.now(), deletedAt: null },
+  })
   const plan = (label: string) =>
-    ({ id: label, label, startMin: time + 10, lengthMin: 60, ink: true, remind: 10, activityId: null })
+    ({ id: label, label, startMin: time + 10, lengthMin: 60, remind: 10, activityId: null })
   const changes = [
     vow('No games'), vow('No scrolling'),
     { table: 'blocks', data: { ...plan('Dentist'), date: today, done: false, ...stamp } },
-    { table: 'cycles', data: {
-      id: 'swim', name: 'Swim', weeks: 1, startDate: '2020-01-06', endDate: '2099-12-31', templates: {}, ...stamp,
-      items: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ ...plan('Swim'), id: `s${weekday}`, startMin: time + 400, remind: 400, week: 0, weekday, from: null, until: null })),
-    } },
+    { table: 'templates', data: { id: 'uni', name: 'Uni day', items: [{ ...plan('Swim'), startMin: time + 400, remind: 400 }], ...stamp } },
+    { table: 'prefs', data: { id: 'rule|r', value: { id: 'r', typeId: 'uni', unit: 'day', every: 1, dates: ['2020-01-06'], until: null, made: 1 }, ...stamp } },
+    { table: 'prefs', data: { id: 'daily', value: time, ...stamp } },
     { table: 'prefs', data: { id: 'remind', value: 25, ...stamp } },
     { table: 'blocks', data: { ...plan('Lunch'), startMin: time + 25, lengthMin: 5, remind: null, date: today, done: false, ...stamp } },
     { table: 'blocks', data: { ...plan('Quiet'), startMin: time + 25, lengthMin: 5, remind: -1, date: today, done: false, ...stamp } },
@@ -151,22 +150,22 @@ test('two devices share one Fasti, offline changes survive, and a check-in arriv
   await expect.poll(() => got.length, { timeout: 80_000 }).toBeGreaterThanOrEqual(4)
   // Long enough for a wrong fifth to turn up.
   await new Promise((ok) => setTimeout(ok, 1500))
-  const notices = got.map((g) => JSON.parse(g) as { title: string; body: string; date: string; checkin?: { date: string; time: number; many: boolean } })
-  expect(notices.map((n) => n.title).filter((t) => !t.endsWith('check-in')).sort()).toEqual(['Dentist', 'Lunch', 'Swim'])
+  const notices = got.map((g) => JSON.parse(g) as { title: string; body: string; date: string; checkin?: { date: string; many: boolean } })
+  expect(notices.map((n) => n.title).filter((t) => !t.includes('to win the day')).sort()).toEqual(['Dentist', 'Lunch', 'Swim'])
   expect(notices.find((n) => n.title === 'Dentist')!.body).toMatch(/^In 10m · /)
-  const checkin = notices.find((n) => n.title.endsWith('check-in'))!
-  expect(checkin).toMatchObject({ body: 'No games, No scrolling', date: today, checkin: { date: today, time, many: true } })
+  const checkin = notices.find((n) => n.title === '2 left to win the day')!
+  expect(checkin).toMatchObject({ body: 'No games, No scrolling', date: today, checkin: { date: today, many: true } })
 
-  // "All held", pressed on the notification, is saved and reaches the devices. What was answered stays.
+  // "All kept", pressed on the notification, is saved and reaches the devices. What was already ticked stays one tick.
   await post(b, 'sync', { since: 0, timeZone: 'UTC', changes: [
-    { table: 'checkins', data: { id: `No games|${today}|${time}`, vowId: 'No games', date: today, time, state: 'slipped', note: '', ...stamp } },
+    { table: 'checkins', data: { id: `No games|${today}|0`, vowId: 'No games', date: today, time: 0, state: 'held', ...stamp } },
   ] })
   expect((await post(b, 'checkin', checkin.checkin)).status).toBe(200)
-  expect((await post(b, 'checkin', { date: 'today', time })).status).toBe(400)
+  expect((await post(b, 'checkin', { date: 'today' })).status).toBe(400)
   const { data } = await post(b, 'sync', { since: 0, changes: [], timeZone: 'UTC' })
   const answers = data.changes.filter((c: { table: string }) => c.table === 'checkins')
-    .map((c: { data: { vowId: string; state: string } }) => [c.data.vowId, c.data.state])
-  expect(answers).toEqual([['No games', 'slipped'], ['No scrolling', 'held']])
+    .map((c: { data: { vowId: string; state: string } }) => [c.data.vowId, c.data.state]).sort()
+  expect(answers).toEqual([['No games', 'held'], ['No scrolling', 'held']])
   await hand.close()
   service.close()
 })

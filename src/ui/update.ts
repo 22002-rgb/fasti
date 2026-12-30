@@ -14,7 +14,7 @@ export function startUpdates() {
     // Open panels, unsaved codes and half-typed text all stop a reload, even out of view:
     // someone copying recovery codes into another app has only left for a moment.
     document.querySelector('.panel, [data-keep]') !== null ||
-    document.activeElement?.matches('input, textarea, select') === true
+    document.activeElement?.matches('input, textarea, select, [contenteditable]') === true
 
   const move = () => {
     if (ready && !busy() && (document.hidden || !touched)) location.reload()

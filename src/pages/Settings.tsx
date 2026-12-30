@@ -5,12 +5,12 @@ import { TABLES } from '../../shared/records'
 import { formatTime } from '../../shared/time'
 import { api, ApiError } from '../data/api'
 import { db } from '../data/db'
-import { DEFAULT_HOURS, getHours, getUsualReminder, setHours, setUsualReminder } from '../data/prefs'
+import { DEFAULT_HOURS, getDailyTime, getHours, getUsualReminder, setDailyTime, setHours, setUsualReminder } from '../data/prefs'
 import { allowPush, type PushState, pushState, stopPush, testPush } from '../data/push'
 import { isSignedIn, onSyncState, signedIn, signOut, sync, syncState, unsentCount } from '../data/sync'
 import { useApp } from '../ui/app'
 import { Bar } from '../ui/Shell'
-import { RemindBox, TimeBox } from '../ui/typed'
+import { MaybeTimeBox, RemindBox, TimeBox } from '../ui/typed'
 
 /** Browsers name these errors. The passkey library keeps the browser's own name. */
 const PASSKEY_ERRORS: Record<string, string> = {
@@ -57,6 +57,7 @@ function Codes({ codes, onSaved }: { codes: string[]; onSaved: () => void }) {
 function Notifications() {
   const { say, run } = useApp()
   const usual = useLiveQuery(getUsualReminder) ?? null
+  const daily = useLiveQuery(getDailyTime) ?? null
   const [state, setState] = useState<PushState | null>(null)
   const check = async () => setState(await pushState())
   useEffect(() => void check(), [])
@@ -71,7 +72,7 @@ function Notifications() {
   return (
     <section className="box" aria-label="Notifications">
       <h2>Notifications</h2>
-      <p>For habit check-ins, and for blocks with a reminder.</p>
+      <p>For what is left of your must dos, and for blocks with a reminder.</p>
       {state === 'none' && <p>This browser cannot receive them. On a phone, install Fasti to the home screen first.</p>}
       {state === 'blocked' && <p>They are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
       {state === 'off' && <button type="button" className="primary" onClick={() => void attempt(allowPush)}>Allow on this device</button>}
@@ -92,6 +93,7 @@ function Notifications() {
           )}
         </>
       )}
+      <MaybeTimeBox label="Tell me what is left of the day at" placeholder="Never" value={daily} hint="such as 9pm. Nothing is sent once the day is won." onChange={(v) => void run(setDailyTime(v))} />
       <RemindBox label="Remind me before every block" value={usual} hint="such as 10m. Any block can have its own." onChange={(v) => void run(setUsualReminder(v !== null && v < 0 ? null : v))} />
     </section>
   )

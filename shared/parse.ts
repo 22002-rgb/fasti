@@ -1,20 +1,13 @@
 import type { Tab } from './records'
 import { addDays, DAY_END, DAY_START, mondayOf, SNAP, weekday } from './time'
 
-export interface Repeat {
-  /** Every how many weeks, one to four. */
-  weeks: number
-  /** Monday is 0. Null means the weekday of the date itself. */
-  days: number[] | null
-}
-export type Part = 'date' | 'time' | 'length' | 'list' | 'repeat'
+export type Part = 'date' | 'time' | 'length' | 'list'
 export interface Parsed {
   title: string
   date: string | null
   startMin: number | null
   lengthMin: number | null
   tabId: string | null
-  repeat: Repeat | null
 }
 interface Context {
   today: string
@@ -61,11 +54,11 @@ export function firstOn(days: number[], from: string): string {
 }
 
 /**
- * Reads a line such as "lecture tue 10am 2h every 2 weeks". Only clear phrases count, and
+ * Reads a line such as "lecture tue 10am 2h". Only clear phrases count, and
  * everything else stays in the title. Nothing leaves the device.
  */
 export function parse(text: string, { today, tabs, ignore }: Context): Parsed {
-  const out: Parsed = { title: '', date: null, startMin: null, lengthMin: null, tabId: null, repeat: null }
+  const out: Parsed = { title: '', date: null, startMin: null, lengthMin: null, tabId: null }
   let rest = text
   /** Tries one phrase, and removes its words if it means something. */
   const take = (part: Part, source: string, read: (m: RegExpExecArray) => boolean) => {
@@ -87,22 +80,6 @@ export function parse(text: string, { today, tabs, ignore }: Context): Parsed {
       rest = `${rest.slice(0, m.index)}${TAKEN}${rest.slice(m.index + m[0].length)}`
     }
   }
-
-  const repeat = (weeks: number, days: number[] | null) => {
-    out.repeat = { weeks, days }
-    return true
-  }
-  const nth = '(other|second|2nd|[1-4])'
-  first(
-    () => take('repeat', 'every\\s*day|daily', () => repeat(1, [0, 1, 2, 3, 4, 5, 6])),
-    () => take('repeat', '(?:every\\s+)?weekdays?', () => repeat(1, [0, 1, 2, 3, 4])),
-    () => take('repeat', 'fortnightly|every\\s+fortnight', () => repeat(2, null)),
-    () => take('repeat', `every\\s+(?:${nth}\\s+)?weeks?(?:\\s+on\\s+(${DAY})s?)?`, (m) =>
-      repeat(m[1] ? Number(m[1]) || 2 : 1, m[2] ? [dayIndex(m[2])] : null)),
-    () => take('repeat', `every\\s+(?:(other|second|2nd)\\s+)?((?:${DAY})(?:(?:\\s*,\\s*|\\s+and\\s+|\\s*&\\s*)(?:${DAY}))*)s?`, (m) =>
-      repeat(m[1] ? 2 : 1, [...new Set(m[2].match(new RegExp(DAY, 'gi'))!.map(dayIndex))].sort())),
-    () => take('repeat', 'weekly', () => repeat(1, null)),
-  )
 
   const setLength = (minutes: number) => {
     if (!(minutes > 0) || minutes > DAY_END - DAY_START) return false
@@ -197,39 +174,9 @@ export function parse(text: string, { today, tabs, ignore }: Context): Parsed {
 }
 
 /** The day something lands on when only its time was given. */
-export function dayFor(p: Pick<Parsed, 'date' | 'startMin' | 'repeat'>, today: string, minute: number): string | null {
+export function dayFor(p: Pick<Parsed, 'date' | 'startMin'>, today: string, minute: number): string | null {
   if (p.startMin === null) return p.date
-  const from = p.date ?? (p.startMin < minute ? addDays(today, 1) : today)
-  return p.repeat?.days ? firstOn(p.repeat.days, from) : from
-}
-
-/**
- * A typed repeat: "every 2 weeks", "weekdays", "tue thu". No days means the block's own weekday,
- * null means it does not repeat, and undefined that it was not understood.
- */
-export function readRepeat(text: string): Repeat | null | undefined {
-  let t = ` ${text.toLowerCase().replace(/[,&+]/g, ' ')} `
-  if (/^\s*(never|no|none|once|does not repeat)?\s*$/.test(t)) return null
-  let found = false
-  const take = (source: string) => {
-    const m = new RegExp(`\\b(?:${source})\\b`).exec(t)
-    if (!m) return null
-    t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`
-    found = true
-    return m
-  }
-  let days: number[] | null = null
-  if (take('every\\s*day|daily')) days = [0, 1, 2, 3, 4, 5, 6]
-  else if (take('weekdays?')) days = [0, 1, 2, 3, 4]
-  let weeks = 1
-  const n = take('(?:(other|second|2nd|[1-4])\\s+)?weeks?')
-  if (n?.[1]) weeks = Number(n[1]) || 2
-  if (take('fortnightly|fortnights?|other')) weeks = 2
-  take('weekly')
-  const named: number[] = []
-  for (let m = take(`(?:${DAY})s?`); m; m = take(`(?:${DAY})s?`)) named.push(dayIndex(m[0]))
-  if (named.length) days = [...new Set(named)].sort()
-  return found && /^(\s|every|on|and)*$/.test(t) ? { weeks, days } : undefined
+  return p.date ?? (p.startMin < minute ? addDays(today, 1) : today)
 }
 
 /** What someone typed into a time box, such as 6pm, 18:30, 1830 or 9. */
@@ -274,4 +221,48 @@ export function readRemind(text: string): number | undefined {
   if (!m || !t) return undefined
   const minutes = Math.round(Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0))
   return minutes <= 1440 ? minutes : undefined
+}
+
+/** Typed days, all at once: "next 13 days", "sat sun", "weekdays", "12 to 20 march", or "3 may, 5 may". */
+export function readDays(text: string, today: string): string[] | undefined {
+  const t = text.trim().toLowerCase().replace(/\s+/g, ' ')
+  const run = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i))
+  const span = /^(?:the )?(?:next )?(\d{1,3}) days?(?: from (.+))?$/.exec(t)
+  if (span) {
+    const from = span[2] ? readDay(span[2], today) : today
+    const n = Number(span[1])
+    return from && n > 0 && n <= 366 ? run(from, n) : undefined
+  }
+  if (/^weekdays?$/.test(t)) return [0, 1, 2, 3, 4].map((d) => firstOn([d], today)).sort()
+  if (/^(the )?weekends?$/.test(t)) return [5, 6].map((d) => firstOn([d], today)).sort()
+  if (/^(this|the) week$/.test(t)) return run(mondayOf(today), 7)
+  if (/^next week$/.test(t)) return run(addDays(mondayOf(today), 7), 7)
+  const words = t.replace(/^every /, '').split(/\s*(?:,|&|\band\b|\s)\s*/).filter(Boolean)
+  if (words.length && words.every((w) => new RegExp(`^(?:${DAY})s?$`).test(w)))
+    return [...new Set(words.map((w) => firstOn([dayIndex(w)], today)))].sort()
+  const ends = /^(.+?)\s*(?:\bto\b|\buntil\b|\btill\b|–|-)\s*(.+)$/.exec(t)
+  if (ends) {
+    const to = readDay(ends[2], today)
+    // "12 to 20 march" names the month once.
+    const from = readDay(ends[1], today) ?? (to && /^\d{1,2}$/.test(ends[1]) ? realDate(+to.slice(0, 4), +to.slice(5, 7), +ends[1]) : null)
+    if (!from || !to || from > to || addDays(from, 366) < to) return undefined
+    const out = []
+    for (let d = from; d <= to; d = addDays(d, 1)) out.push(d)
+    return out
+  }
+  const each = t.split(/\s*(?:,|&|\band\b)\s*/).map((d) => readDay(d, today))
+  return each.length && each.every((d) => d !== undefined) ? [...new Set(each as string[])].sort() : undefined
+}
+
+/** A typed rhythm: "every 3 weeks", "fortnightly", "monthly", "10 days". Null is just once. */
+export function readEvery(text: string): { unit: 'day' | 'week' | 'month'; every: number } | null | undefined {
+  const t = text.trim().toLowerCase().replace(/^every\s+|^each\s+/, '')
+  if (/^(once|never|no|none|just these( days)?|)$/.test(t)) return null
+  if (/^(fortnight(ly)?|other week)$/.test(t)) return { unit: 'week', every: 2 }
+  const plain = /^(daily|weekly|monthly|yearly|year)$/.exec(t)?.[1]
+  if (plain) return plain.startsWith('year') ? { unit: 'month', every: 12 } : { unit: plain === 'daily' ? 'day' : plain === 'weekly' ? 'week' : 'month', every: 1 }
+  const m = /^(?:(\d{1,2}|other|second|2nd|third|3rd)\s*)?(day|week|month)s?$/.exec(t)
+  if (!m) return undefined
+  const every = !m[1] ? 1 : /^\d+$/.test(m[1]) ? Number(m[1]) : /^(third|3rd)$/.test(m[1]) ? 3 : 2
+  return every > 0 ? { unit: m[2] as 'day' | 'week' | 'month', every } : undefined
 }

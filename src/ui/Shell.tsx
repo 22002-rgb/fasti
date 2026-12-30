@@ -3,8 +3,8 @@ import { type Page, useApp, usePage } from './app'
 import { Icon, type IconName } from './Icon'
 
 const NAV: [Page, string, IconName][] = [
-  ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['goals', 'Goals', 'goals'],
-  ['patterns', 'Repeats', 'repeat'], ['review', 'Review', 'review'],
+  ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['reading', 'Reading', 'book'],
+  ['goals', 'Goals', 'goals'], ['days', 'Day types', 'days'], ['review', 'Review', 'review'],
 ]
 const mac = /Mac/.test(navigator.platform)
 

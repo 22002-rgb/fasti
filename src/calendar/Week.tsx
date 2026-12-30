@@ -6,8 +6,10 @@ import { useBlockActions } from '../cards/BlockCard'
 import { DEFAULT_HOURS, getHours } from '../data/prefs'
 import { Timeline } from '../plan/Timeline'
 import { useBlockDrag } from '../plan/useBlockDrag'
+import { MustPlan } from '../today/MustDo'
 import { Todo } from '../today/Todo'
 import { useApp, useRows } from '../ui/app'
+import { Swatch } from '../ui/fields'
 import { Marks } from './Marks'
 import { type Day, onHoliday } from './useDays'
 
@@ -16,12 +18,15 @@ const PX_PER_MIN = 18 / 15
 /** The days across the top, which stay in view with everything that has no time. */
 export function WeekHead({ days }: { days: Day[] }) {
   const { now, open } = useApp()
+  // Every day keeps a line for its type, so what is below lines up.
+  const typed = days.some((d) => d.type)
   return (
     <div className="week-head">
       {days.map((d, i) => (
         <div key={d.date} data-today={d.date === now.date ? '' : undefined}>
           <button type="button" className="day-name" aria-label={formatDate(d.date)} onClick={() => open({ kind: 'day', date: d.date })}>
             {DAY_NAMES[i]} <b>{Number(d.date.slice(8))}</b>
+            {typed && <small title={d.type?.name}>{d.type ? <><Swatch hue={d.type.hue ?? 0} />{d.type.name}</> : '\u00a0'}</small>}
           </button>
           <Marks day={d} most={3} />
         </div>
@@ -73,9 +78,10 @@ export function Week({ days }: { days: Day[] }) {
           />
         </div>
         <aside>
+          <MustPlan dates={days.map((d) => d.date)} blocks={blocks} dragging={dragging} />
           <section aria-label="Tasks">
             <h2>Tasks</h2>
-            <Todo blocks={blocks.filter((b) => b.date >= now.date)} date={now.date} minute={now.minute} dragging={dragging} />
+            <Todo blocks={blocks.filter((b) => b.date >= now.date)} date={now.date} dates={days.map((d) => d.date).filter((d) => d >= now.date)} minute={now.minute} dragging={dragging} />
           </section>
         </aside>
       </main>

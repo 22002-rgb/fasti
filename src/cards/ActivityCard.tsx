@@ -1,15 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { dueOf, KINDS, padOf, savePad, sessionsOf } from '../../shared/activities'
+import { dueOf, KINDS, padOf, savePad, sessionsOf, starFor, starSays } from '../../shared/activities'
+import { isStarred } from '../../shared/daily'
 import type { Activity, Tables } from '../../shared/records'
 import { dayLabel, formatLength, SNAP } from '../../shared/time'
 import { renameActivity, setActivityDone } from '../data/blocks'
 import { db } from '../data/db'
+import { useDaily } from '../today/useDaily'
 import { change } from '../data/store'
 import { useApp, useRows, useTabs } from '../ui/app'
-import { DeleteButton, Panel, SavedText, Segments } from '../ui/fields'
+import { DeleteButton, Panel, SavedText, Segments, StarButton } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { DayBox } from '../ui/typed'
-import { type ChangeSteps, Linked, LinksIn, Steps } from './Pad'
+import { Notes } from '../ui/Notes'
+import { Rich } from '../ui/Rich'
+import { type ChangeSteps, Steps } from './Pad'
 
 export function useSaveActivity(a: Activity) {
   const { run } = useApp()
@@ -35,6 +39,23 @@ export function Tick(p: { label: string; done: boolean; onToggle: () => void }) 
       <i />
     </button>
   )
+}
+
+/** Whether a task is starred now, and how to change that. */
+function useStar(a: Activity) {
+  const { run, now } = useApp()
+  const daily = useDaily()
+  const on = !!daily && isStarred(a, daily, now.date)
+  const says = on
+    ? a.kind === 'routine' ? 'Must do every day' : `Must do ${a.star! <= now.date ? 'today' : dayLabel(a.star!, now.date)}`
+    : `Star it: must do ${starSays(a.kind, a.dueDate, now.date)}`
+  const toggle = () => void run(change(on ? `${a.title} no longer starred` : `Starred ${a.title}`, null, (tx) =>
+    tx.patch('activities', a.id, { star: on ? null : starFor(a.kind, a.dueDate, now.date) })))
+  return { on, says, toggle }
+}
+export function Star({ activity: a }: { activity: Activity }) {
+  const { on, says, toggle } = useStar(a)
+  return <StarButton title={a.title} on={on} says={says} onPress={toggle} />
 }
 
 const SIGN = { task: 'check', routine: 'repeat', project: 'project' } as const
@@ -67,7 +88,7 @@ export function TaskView({ activity: a }: { activity: Activity }) {
   const text = padOf(a)
   return (
     <div className="task-view">
-      {text && <Linked text={text} />}
+      {text ? <Rich text={text} /> : a.checklist.length === 0 && <p className="key">No notes yet.</p>}
       {a.checklist.length > 0 && (
         <ul className="steps" aria-label="Steps">
           {a.checklist.map((s) => (
@@ -128,8 +149,7 @@ export function PadFields(p: {
   return (
     <>
       <div className="pad">
-        <SavedText label="Notes" hideLabel placeholder="Notes" value={p.notes} lines={2} onSave={p.onNotes} />
-        <LinksIn text={p.notes} />
+        <Notes label="Notes" value={p.notes} onSave={p.onNotes} />
         <Steps steps={p.steps} onChange={p.onSteps} />
       </div>
       {goals.length > 0 && (
@@ -152,12 +172,15 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
   const finish = useFinish()
   const tabs = useTabs() ?? []
   const done = a.doneAt !== null
+  const { now } = useApp()
+  const starred = useStar(a).on
   return (
     <Panel title={a.title} onClose={onClose} bare>
       <div className="form">
         <div className="card-title">
           <Lead activity={a} />
           <SavedText label="Title" hideLabel value={a.title} required onSave={(title) => void run(renameActivity(a, title))} />
+          {!done && <Star activity={a} />}
         </div>
         <PadFields
           notes={padOf(a)} onNotes={(text) => save(savePad(text))} steps={a.checklist} onSteps={steps}
@@ -168,7 +191,10 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
           onChange={(tabId) => save({ tabId, kind: tabs.find((t) => t.id === tabId)!.kind ?? 'task' })}
         />
         {a.kind !== 'routine' && (
-          <DayBox label="Due" value={a.dueDate} optional placeholder="No date" onChange={(dueDate) => save({ dueDate })} />
+          <div className="pair">
+            <DayBox label="Due" value={a.dueDate} optional placeholder="No date" onChange={(dueDate) => save({ dueDate })} />
+            <DayBox label="Must do on" value={starred ? a.star! : null} optional placeholder="Not starred" onChange={(star) => save({ star: star && star < now.date ? now.date : star })} />
+          </div>
         )}
         <Sessions activity={a} />
         <div className="card-foot">
@@ -191,6 +217,6 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
 export function newActivity(title: string, tab: Tables['tabs']): Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'> {
   return {
     title, tabId: tab.id, kind: tab.kind ?? 'task', defaultLength: SNAP, dueDate: null, campaignId: null,
-    notes: '', links: [], checklist: [], message: '', leftOff: '', source: 'user', doneAt: null,
+    notes: '', links: [], checklist: [], message: '', leftOff: '', source: 'user', doneAt: null, star: null,
   }
 }

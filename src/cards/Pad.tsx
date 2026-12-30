@@ -1,31 +1,6 @@
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import type { Check } from '../../shared/records'
 
-const LINK = /(?:https?:\/\/|www\.)[^\s<>"]+[^\s<>".,;:!?)]|(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:com|org|net|edu|gov|io|app|dev|eu|co\.uk|ac\.uk)\b(?:\/[^\s<>"]*[^\s<>".,;:!?)])?/gi
-const web = (url: string) => (/^https?:/i.test(url) ? url : `https://${url}`)
-
-/** Notes to read, with addresses you can press. */
-export function Linked({ text }: { text: string }) {
-  const parts = []
-  let at = 0
-  for (const m of text.matchAll(LINK)) {
-    parts.push(text.slice(at, m.index), <a key={m.index} href={web(m[0])} target="_blank" rel="noreferrer">{m[0].replace(/^https?:\/\/(www\.)?/i, '')}</a>)
-    at = m.index + m[0].length
-  }
-  return <p className="linked">{parts}{text.slice(at)}</p>
-}
-
-/** The addresses in notes being written, as those inside a text box cannot be pressed. */
-export function LinksIn({ text }: { text: string }) {
-  const found = [...new Set([...text.matchAll(LINK)].map((m) => m[0]))]
-  if (!found.length) return null
-  return (
-    <p className="links-in">
-      {found.map((url) => <a key={url} href={web(url)} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\/(www\.)?/i, '')}</a>)}
-    </p>
-  )
-}
-
 /** Changes are worked out from the steps as saved, so quick typing never loses one. */
 export type ChangeSteps = (work: (steps: Check[]) => Check[]) => void
 

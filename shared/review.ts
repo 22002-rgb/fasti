@@ -1,5 +1,5 @@
 import { byDue, dueOf } from './activities'
-import type { Activity, Block, Checkin, Vow } from './records'
+import type { Activity, Block } from './records'
 
 export interface Finished { label: string; times: number; minutes: number }
 
@@ -32,12 +32,4 @@ export function stillOpen(activities: Activity[], ahead: Block[], by: string): A
     .filter((a) => a.doneAt === null && a.kind !== 'routine' && !placed.has(a.id))
     .filter((a) => (dueOf(a) !== null ? dueOf(a)! <= by : a.kind === 'task'))
     .sort(byDue)
-}
-
-/** How a habit went on each day. One slip outweighs that day's held marks. */
-export function habitDays(vow: Vow, checkins: Checkin[], dates: string[]): Checkin['state'][] {
-  return dates.map((date) => {
-    const states = checkins.filter((c) => c.vowId === vow.id && c.date === date && c.deletedAt === null).map((c) => c.state)
-    return states.includes('slipped') ? 'slipped' : states.includes('held') ? 'held' : 'blank'
-  })
 }

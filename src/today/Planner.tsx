@@ -19,7 +19,7 @@ export function useDay(date: string) {
 }
 
 /** One day to plan: its timeline, with tasks beside it to drag in where there is room. */
-export function Planner({ date, above, aside }: { date: string; above?: ReactNode; aside?: ReactNode }) {
+export function Planner({ date, must }: { date: string; must: (blocks: Block[], dragging: ReturnType<typeof useBlockDrag>) => ReactNode }) {
   const { now, open, card, add, draft } = useApp()
   const wide = useWide()
   const isToday = date === now.date
@@ -53,7 +53,6 @@ export function Planner({ date, above, aside }: { date: string; above?: ReactNod
     <>
       <main className="day" data-panel={card || shownDraft ? '' : undefined}>
         <div>
-          {above}
           {day && day.clashes.length > 0 && (
             <p className="line" role="alert">
               No room for {day.clashes.map((c) => c.label).join(', ')}: another block is there.
@@ -78,7 +77,7 @@ export function Planner({ date, above, aside }: { date: string; above?: ReactNod
         </div>
         {wide && (
           <aside>
-            {aside}
+            {must(blocks, dragging)}
             <section aria-label="Tasks">
               <h2>Tasks</h2>
               <Todo blocks={blocks} date={date} minute={isToday ? now.minute : 0} dragging={dragging} />

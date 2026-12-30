@@ -5,11 +5,11 @@ import { isThinning, progress, record, weeklyMinutes } from '../../shared/campai
 import type { Block, CalendarEvent, Campaign } from '../../shared/records'
 import { addDays, daysBetween, formatLength, mondayOf, shortDate } from '../../shared/time'
 import { useDays } from '../calendar/useDays'
-import { Linked } from '../cards/Pad'
 import { db } from '../data/db'
 import { change } from '../data/store'
 import { useApp, useRows } from '../ui/app'
 import { DeleteButton } from '../ui/fields'
+import { Rich } from '../ui/Rich'
 import { Bar } from '../ui/Shell'
 import { DayBox, TargetBox } from '../ui/typed'
 
@@ -89,7 +89,7 @@ function GoalNow(p: { campaign: Campaign; week: { done: number; planned: number 
       </button>
       {p.open && (
         <dl>
-          <div className="about"><dt>Description</dt><dd>{text ? <Linked text={text} /> : 'None yet'}</dd></div>
+          <div className="about"><dt>Description</dt><dd>{text ? <Rich text={text} /> : 'None yet'}</dd></div>
           <div>
             <dt>Deadline</dt>
             <dd data-late={left < 0 ? '' : undefined}>{fullDate(c.deadline)}<small>{left < 0 ? 'Passed' : left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'} left`}</small></dd>
