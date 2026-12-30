@@ -19,7 +19,8 @@ interface Props {
   draft: Draft | null
   onOpen: (block: Block) => void
   onPick: (date: string, slot: Slot, gap: Range) => void
-  onToggleDone: (block: Block) => void
+  /** Left out where blocks are only planned, not done. */
+  onToggleDone?: (block: Block) => void
 }
 
 const minuteNow = (now: Props['now']) => Math.ceil(now.minute / SNAP) * SNAP
@@ -178,7 +179,6 @@ function Lane(p: Props & { column: Column }) {
               key={b.id}
               className="block"
               data-size={size}
-              data-ink={b.ink ? '' : undefined}
               data-done={b.done ? '' : undefined}
               data-faded={faded ? '' : undefined}
               data-selected={p.selectedId === b.id ? '' : undefined}
@@ -191,7 +191,7 @@ function Lane(p: Props & { column: Column }) {
                 className="body"
                 onPointerDown={(e) => begin(e, b, 'move')}
                 onClick={() => !suppressClick.current && p.onOpen(b)}
-                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${(b.remind ?? -1) >= 0 ? ', reminder on' : ''}. Edit`}
+                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${(b.remind ?? -1) >= 0 ? ', reminder on' : ''}. Open`}
               >
                 <span className="label">{b.label}</span>
                 <span className="when">
@@ -201,7 +201,7 @@ function Lane(p: Props & { column: Column }) {
                   {(b.remind ?? -1) >= 0 && <Icon name="bell" />}
                 </span>
               </button>
-              <Tick label={b.label} done={b.done} onToggle={() => p.onToggleDone(b)} />
+              {p.onToggleDone && <Tick label={b.label} done={b.done} onToggle={() => p.onToggleDone!(b)} />}
               <div className="handle start" onPointerDown={(e) => begin(e, b, 'start')} />
               <div className="handle end" onPointerDown={(e) => begin(e, b, 'end')} />
             </div>

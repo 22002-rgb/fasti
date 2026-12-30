@@ -1,22 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type FormEvent, useEffect, useState } from 'react'
-import { byDue, KINDS } from '../../shared/activities'
+import { byDue, KINDS, starFor, starSays } from '../../shared/activities'
 import { endOf, nearestFit, overlaps } from '../../shared/layout'
 import { dayFor, parse, type Parsed, type Part } from '../../shared/parse'
 import type { Activity, Block, Check } from '../../shared/records'
-import { DAY_END, dayLabel, formatTime, SNAP, weekday } from '../../shared/time'
+import { DAY_END, dayLabel, formatTime, SNAP } from '../../shared/time'
 import { newActivity, PadFields } from '../cards/ActivityCard'
-import { addBlock, addRepeat } from '../data/blocks'
+import { addBlock } from '../data/blocks'
 import { change, dayOn } from '../data/store'
 import { type Adding, type Draft, useApp, useRows, useTabs, useWhenReady } from './app'
-import { InkField, Segments } from './fields'
+import { Segments } from './fields'
+import { Icon } from './Icon'
 import { Panel } from './Panel'
-import { DayBox, LengthBox, MaybeTimeBox, RemindBox, RepeatBox } from './typed'
+import { DayBox, LengthBox, MaybeTimeBox, RemindBox } from './typed'
 
 type Values = Omit<Parsed, 'title'>
-type Chosen = Partial<Values> & { ink?: boolean; remind?: number | null }
+type Chosen = Partial<Values> & { remind?: number | null }
 const PART: Record<keyof Values, Part> = {
-  date: 'date', startMin: 'time', lengthMin: 'length', tabId: 'list', repeat: 'repeat',
+  date: 'date', startMin: 'time', lengthMin: 'length', tabId: 'list',
 }
 
 /** One line becomes a task, or a block if it has a time. Everything it understood can be typed over. */
@@ -31,9 +32,8 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
     ...(from.slot && { date: from.date, startMin: from.slot.startMin, lengthMin: from.slot.lengthMin }),
     ...(from.tabId && { tabId: from.tabId }),
     ...(from.due && { date: from.due }),
-    ...(from.repeat && { repeat: { weeks: 1, days: null } }),
   }))
-  const [pad, setPad] = useState({ notes: '', steps: [] as Check[], goalId: null as string | null })
+  const [pad, setPad] = useState({ notes: '', steps: [] as Check[], goalId: null as string | null, star: false })
   const [problem, setProblem] = useState<string | null>(null)
 
   const read = (t: string, c: Chosen) => {
@@ -59,17 +59,17 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
   }
 
   const known = live.find((a) => a.title.toLowerCase() === v.title.toLowerCase())
-  const isBlock = v.startMin !== null || !!v.repeat
+  const isBlock = v.startMin !== null
   const base = from.date ?? now.date
   const date = dayFor(v, base, base === now.date ? now.minute : 0)
   const day = useLiveQuery(async () => (date && isBlock ? { date, ...(await dayOn(date)) } : null), [date, isBlock])
   const blocks = day?.date === date ? day!.blocks : null
 
-  // Where it will really go: the nearest gap, unless it repeats, which keeps its time.
+  // Where it will really go: the nearest gap.
   const slotIn = (taken: Block[]): Draft | null => {
     if (v.startMin === null || !date) return null
     const lengthMin = Math.min(v.lengthMin ?? SNAP, DAY_END - v.startMin)
-    const start = v.repeat ? v.startMin : nearestFit(taken, v.startMin, lengthMin)
+    const start = nearestFit(taken, v.startMin, lengthMin)
     return start === null ? null : { date, startMin: start, lengthMin }
   }
   const slot = blocks && slotIn(blocks)
@@ -80,7 +80,6 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
   useEffect(() => () => setDraft(null), [])
 
   const tab = tabs.find((t) => t.id === v.tabId) ?? tabs[0]
-  const ink = chosen.ink ?? v.repeat !== null
   const show = date && date !== base ? { label: 'Show', run: () => goDay(date) } : undefined
 
   const saveBlock = async (a: Activity | undefined, label: string) => {
@@ -90,12 +89,11 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
       setProblem('No gap that long on this day.')
       return false
     }
-    const fields = { ...at, label, activityId: a?.id ?? null, ink, remind: chosen.remind ?? null, done: false }
-    return run(v.repeat ? addRepeat(fields, v.repeat.weeks, v.repeat.days ?? [weekday(at.date)]) : addBlock(fields), show)
+    const fields = { ...at, label, activityId: a?.id ?? null, remind: chosen.remind ?? null, done: false }
+    return run(addBlock(fields), show)
   }
   const submit = useWhenReady(savedTabs !== undefined && activities !== undefined, async () => {
     if (!v.title) return
-    if (v.repeat && v.startMin === null) return setProblem('Add a time, such as 6pm, so it can repeat.')
     if (isBlock) {
       if (await saveBlock(known, known?.title ?? v.title)) onClose()
       return
@@ -104,12 +102,13 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
     if (await run(change(`Added ${v.title} to ${tab.name}`, null, (tx) => tx.add('activities', {
       ...newActivity(v.title, tab), dueDate: tab.kind === 'routine' ? null : v.date,
       notes: pad.notes, checklist: pad.steps, campaignId: pad.goalId,
+      star: pad.star ? starFor(tab.kind ?? 'task', v.date, now.date) : null,
     })))) onClose()
   })
 
   // With a time chosen, tasks already noted can be put there in one tap, the most pressing first.
   const typed = v.title.toLowerCase()
-  const matches = v.startMin !== null && !v.repeat && !known
+  const matches = v.startMin !== null && !known
     ? live.filter((a) => a.title.toLowerCase().includes(typed)).sort(byDue).slice(0, phone ? 14 : 8)
     : []
   const hint = isBlock || v.date !== null
@@ -141,15 +140,17 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
           )}
           <MaybeTimeBox live label="Time" placeholder="No time" on={v.startMin !== null} value={v.startMin} onChange={(startMin) => pick({ startMin })} />
           {isBlock && <LengthBox live on={v.lengthMin !== null} value={v.lengthMin ?? SNAP} onChange={(lengthMin) => pick({ lengthMin })} />}
-          {isBlock && <RepeatBox live on={v.repeat !== null} value={v.repeat} onChange={(repeat) => pick({ repeat })} />}
           {isBlock && !phone && <RemindBox live on={chosen.remind != null} value={chosen.remind ?? null} onChange={(remind) => pick({ remind })} />}
         </div>
-        {isBlock ? !phone && <InkField name="add-ink" ink={ink} onChange={(i) => pick({ ink: i })} /> : tab && (
+        {!isBlock && tab && (
           <>
             <Segments
               label="List" value={tab.id} onChange={(tabId) => pick({ tabId })}
               options={tabs.map((t) => ({ value: t.id, label: t.name }))}
             />
+            <button type="button" className="star-line" aria-pressed={pad.star} onClick={() => setPad((old) => ({ ...old, star: !old.star }))}>
+              <Icon name="star" />Must do {starSays(tab.kind ?? 'task', v.date, now.date)}
+            </button>
             {!phone && <PadFields
               notes={pad.notes} onNotes={(notes) => setPad((old) => ({ ...old, notes }))}
               steps={pad.steps} onSteps={(work) => setPad((old) => ({ ...old, steps: work(old.steps) }))}

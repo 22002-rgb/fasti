@@ -3,9 +3,9 @@ import { Calendar } from './calendar/Calendar'
 import { Cards } from './cards/Cards'
 import type { UndoStep } from './data/store'
 import { startSync } from './data/sync'
-import { Close } from './pages/Close'
+import { Days } from './pages/Days'
 import { Goals } from './pages/Goals'
-import { Patterns } from './pages/Patterns'
+import { Reading } from './pages/Reading'
 import { Review } from './pages/Review'
 import { Settings } from './pages/Settings'
 import { Tasks } from './pages/Tasks'
@@ -18,7 +18,7 @@ import { startUpdates } from './ui/update'
 import { useNow } from './ui/useNow'
 
 const SCREENS = {
-  today: Today, calendar: Calendar, tasks: Tasks, goals: Goals, patterns: Patterns, review: Review, settings: Settings, close: Close,
+  today: Today, calendar: Calendar, tasks: Tasks, reading: Reading, goals: Goals, days: Days, review: Review, settings: Settings,
 }
 type Over = { kind: 'card'; card: CardRef } | { kind: 'add'; from: Adding; key: number } | { kind: 'search' } | null
 
@@ -82,7 +82,7 @@ export function App() {
         e.preventDefault()
         return search()
       }
-      if ((e.target as HTMLElement).matches?.('input:not([type=radio], [type=checkbox]), select, textarea')) return
+      if ((e.target as HTMLElement).matches?.('input:not([type=radio], [type=checkbox]), select, textarea, [contenteditable] *, [contenteditable]')) return
       if (command && !e.shiftKey && key === 'z') {
         e.preventDefault()
         return void undoLast()

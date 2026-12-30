@@ -7,15 +7,15 @@ import { undo, type UndoStep } from '../data/store'
 import { syncSoon } from '../data/sync'
 import { WIDE } from './Panel'
 
-export const PAGES = ['today', 'calendar', 'tasks', 'goals', 'patterns', 'review', 'settings', 'close'] as const
+export const PAGES = ['today', 'calendar', 'tasks', 'reading', 'goals', 'days', 'review', 'settings'] as const
 export type Page = (typeof PAGES)[number]
 /** Addresses from before the redesign, which may be bookmarked or in an old notification. */
 const OLD: Record<string, Page> = {
-  hodie: 'today', annus: 'calendar', expeditiones: 'goals', ordo: 'patterns', census: 'review',
+  hodie: 'today', annus: 'calendar', expeditiones: 'goals', ordo: 'days', patterns: 'days', census: 'review', close: 'today',
 }
 
 /** A phone shows the day and nothing else. Everything wider belongs to the computer. */
-const ON_PHONE: Page[] = ['today', 'close', 'settings']
+const ON_PHONE: Page[] = ['today', 'settings']
 export const PHONE = '(pointer: coarse) and (max-width: 899px)'
 
 /** The page lives in the address, so the back button works. "#tasks/must" is a view in a page. */
@@ -55,9 +55,7 @@ export const usePhone = () => useMedia(PHONE)
 export type CardRef =
   | { kind: 'block'; id: string; date: string }
   | { kind: 'activity'; id: string }
-  | { kind: 'mark'; habitId: string; time: number; date: string }
-  | { kind: 'habit'; id: string | null }
-  | { kind: 'habits' | 'day'; date: string }
+  | { kind: 'must' | 'day'; date: string }
   | { kind: 'lists' }
 
 /** What quick add starts with. A slot opens it beside that time instead of centred. */
@@ -68,8 +66,6 @@ export interface Adding {
   gap?: Range
   tabId?: string
   due?: string
-  /** Starts as something that repeats every week. */
-  repeat?: boolean
 }
 export interface Draft extends Slot {
   date: string

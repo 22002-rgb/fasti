@@ -1,18 +1,17 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type Moved, nearestFit, overlaps, type Slot, squeezeIn, stretch } from '../../shared/layout'
-import { originOf, repeatsOf } from '../../shared/ordo'
+import { originOf } from '../../shared/ordo'
 import type { Activity, Block } from '../../shared/records'
-import { DAY_END, weekday } from '../../shared/time'
+import { DAY_END } from '../../shared/time'
 import {
-  addBlock, blockFrom, changeBlock, deleteBlock, deleteFromNow, idAfterMove, makeUsual, moveBlock, setDone, setRepeat, setRepeatEnd, strays,
+  addBlock, blockFrom, changeBlock, deleteBlock, deleteFromNow, idAfterMove, moveBlock, setDone,
 } from '../data/blocks'
 import { blocksOn } from '../data/store'
 import type { DragMode, Source } from '../plan/useBlockDrag'
 import { useApp, useRows } from '../ui/app'
-import { InkField, Panel, SavedText } from '../ui/fields'
+import { Panel, SavedText } from '../ui/fields'
 import { Icon } from '../ui/Icon'
-import { repeatLabel } from '../ui/repeats'
-import { DayBox, LengthBox, RepeatBox, TimeBox } from '../ui/typed'
+import { DayBox, LengthBox, TimeBox } from '../ui/typed'
 import { TaskView, Tick } from './ActivityCard'
 import { ReminderField } from './ReminderField'
 
@@ -53,21 +52,20 @@ export function useBlockActions() {
 
 /** Changes save as you make them, and each can be undone. */
 export function BlockCard(p: { id: string; date: string; onClose: () => void }) {
-  const { open, say, run, phone } = useApp()
+  const { open, say, phone } = useApp()
   const blocks = useLiveQuery(() => blocksOn(p.date), [p.date])
   const activities = useRows('activities')
-  const cycles = useRows('cycles')
   const templates = useRows('templates')
   const { edit, move, remove, removeAll, toggleDone } = useBlockActions()
   const block = blocks?.find((b) => b.id === p.id)
-  if (!block || !blocks || !cycles || !templates || !activities) return null
+  if (!block || !blocks || !templates || !activities) return null
 
+  // One typed straight onto the day still shows the task it names.
   const activity = activities.find((a) => a.id === block.activityId)
+    ?? (block.activityId ? undefined : activities.find((a) => a.doneAt === null && a.title.toLowerCase() === block.label.toLowerCase()))
   const others = blocks.filter((b) => b.id !== block.id)
   const origin = originOf(block.id)
-  const repeats = repeatsOf(block, cycles)
-  const pattern = origin?.kind === 'template' ? 'a day template' : repeats?.pattern
-  const plan = origin?.kind === 'template' ? templates.flatMap((t) => t.items) : cycles.find((c) => c.id === origin?.cycleId)?.items ?? []
+  const type = origin?.kind === 'type' ? templates.find((t) => t.items.some((i) => i.id === origin.itemId)) : undefined
 
   const goTo = async (date: string) => {
     const startMin = nearestFit(await blocksOn(date), block.startMin, block.lengthMin)
@@ -105,37 +103,11 @@ export function BlockCard(p: { id: string; date: string; onClose: () => void }) 
           <TimeBox value={block.startMin} onChange={start} />
           <LengthBox value={block.lengthMin} onChange={length} />
         </div>
-        {!phone && (
-          <>
-            {pattern ? (
-              <p className="key">{repeats ? `${repeatLabel(repeats)}, in ` : 'Comes from '}{pattern}. <a href={origin?.kind === 'template' ? '#patterns/days' : '#patterns/semester'}>Change it there</a></p>
-            ) : (
-              <div className="pair">
-                <RepeatBox
-                  value={repeats}
-                  onChange={(r) => {
-                    const { id, saved } = setRepeat(block, r && { weeks: r.weeks, days: r.days ?? [weekday(block.date)] })
-                    void run(saved).then((ok) => ok && open({ kind: 'block', id, date: block.date }))
-                  }}
-                />
-                {repeats && <DayBox label="Until" optional placeholder="No end" value={repeats.until} onChange={(until) => void run(setRepeatEnd(block, until))} />}
-              </div>
-            )}
-            {origin && strays(block, plan) && (
-              <p className="usual">
-                <span>Changed for this day only</span>
-                <button type="button" onClick={() => void run(makeUsual(block)).then((ok) => ok && p.onClose())}>Make it the usual</button>
-              </p>
-            )}
-            <div className="pair">
-              <ReminderField block={block} onChange={(remind) => void edit(block, { remind }, 'Changed')} />
-              <InkField name="ink" ink={block.ink} onChange={(ink) => void edit(block, { ink }, 'Changed')} />
-            </div>
-          </>
-        )}
+        {!phone && <ReminderField block={block} onChange={(remind) => void edit(block, { remind }, 'Changed')} />}
+        {!phone && type && <p className="key">Part of <a href={`#days/${type.id}`}>{type.name}</a>. A change here is for this day only.</p>}
         <div className="card-foot">
-          <button type="button" onClick={() => void remove(block)}><Icon name="trash" />{origin ? 'Delete this one' : 'Delete'}</button>
-          {origin && !phone && <button type="button" onClick={() => void removeAll(block)}>Delete all from now</button>}
+          <button type="button" onClick={() => void remove(block)}><Icon name="trash" />{origin?.kind === 'cycle' ? 'Delete this one' : 'Delete'}</button>
+          {origin?.kind === 'cycle' && !phone && <button type="button" onClick={() => void removeAll(block)}>Delete all from now</button>}
         </div>
       </div>
     </Panel>

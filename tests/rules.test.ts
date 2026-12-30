@@ -3,10 +3,11 @@ import * as ece from 'http_ece'
 import { createECDH, randomBytes, webcrypto } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { goalText, padOf, savePad, sessionsOf, todoGroups } from '../shared/activities'
+import type { Daily } from '../shared/daily'
 import { isThinning } from '../shared/campaigns'
 import type { Activity, Block, Campaign, Checkin, Tab, Vow } from '../shared/records'
-import { momentOf, remindersBetween, reminderText } from '../shared/schedule'
-import { checkinId, heldDays } from '../shared/vows'
+import { dailyNotices, momentOf } from '../shared/schedule'
+import { heldDays } from '../shared/vows'
 import { db } from '../src/data/db'
 import { blocksOn, settleDay } from '../src/data/store'
 import { encrypt, fromB64url, newVapidKeys, vapidHeader } from '../worker/push'
@@ -15,7 +16,7 @@ const base = { updatedAt: 1, deletedAt: null }
 const vow = (id: string, times: number[], startCount = 0): Vow =>
   ({ ...base, id, name: id, times, startCount, active: true })
 const mark = (vowId: string, date: string, time: number, state: Checkin['state']): Checkin =>
-  ({ ...base, id: checkinId(vowId, date, time), vowId, date, time, state })
+  ({ ...base, id: `${vowId}|${date}|${time}`, vowId, date, time, state })
 
 describe('vow counts', () => {
   const v = vow('v', [480, 600], 40)
@@ -36,15 +37,23 @@ describe('vow counts', () => {
 
 describe('reminders', () => {
   const day = (d: string, h: number) => Date.parse(`${d}T00:00:00Z`) + h * 3_600_000
-  it('sends one per time, covering every vow due and skipping answered ones', () => {
-    const vows = [vow('games', [480, 600]), vow('scrolling', [480])]
-    const all = remindersBetween(vows, [], 'UTC', day('2027-01-05', 6), day('2027-01-05', 12))
-    expect(all.map(reminderText)).toEqual([
-      { title: '8am check-in', body: 'games, scrolling' }, { title: '10am check-in', body: 'games' },
-    ])
-    const answered = [mark('games', '2027-01-05', 480, 'held'), mark('games', '2027-01-05', 600, 'held')]
-    expect(remindersBetween(vows, answered, 'UTC', day('2027-01-05', 6), day('2027-01-05', 12))
-      .map((r) => r.vows.map((v) => v.name))).toEqual([['scrolling']])
+  const daily = (more: Partial<Daily>): Daily => ({ vows: [], activities: [], kept: new Map(), dayOf: (at) => new Date(at).toISOString().slice(0, 10), ...more })
+  const promise = (id: string) => ({ ...vow(id, []), since: '2027-01-01' })
+  const send = (d: Daily, minute: number | null = 1260) => dailyNotices(d, 'UTC', day('2027-01-05', 6), day('2027-01-05', 23), minute)
+  it('says once a day what must still be done, and nothing once the day is won', () => {
+    const vows = [promise('games'), promise('scrolling')]
+    const [n] = send(daily({ vows }))
+    expect(n).toMatchObject({ at: day('2027-01-05', 21), title: '2 left to win the day', body: 'games, scrolling', checkin: { date: '2027-01-05', many: true } })
+    const kept = new Map([['games', new Set(['2027-01-05'])]])
+    expect(send(daily({ vows, kept }))[0].body).toBe('scrolling')
+    expect(send(daily({ vows: [vows[0]], kept }))).toEqual([])
+    expect(send(daily({ vows }), null)).toEqual([])
+    expect(send(daily({}))).toEqual([])
+  })
+  it('can be answered in one press only when no task is left', () => {
+    const essay = { ...base, id: 'e', title: 'Essay', kind: 'task', star: '2027-01-05', doneAt: null } as Activity
+    const [n] = send(daily({ vows: [promise('games')], activities: [essay] }))
+    expect([n.body, n.checkin]).toEqual(['Essay, games', undefined])
   })
   it('follows the time zone, clock changes and late nights', () => {
     const iso = (z: string, d: string, m: number) => new Date(momentOf(z, d, m)).toISOString()
@@ -108,7 +117,7 @@ it('flags a campaign after two full weeks under target, not before', () => {
 it('settles blocks two devices put at the same time, the same way in either order', async () => {
   const b = (id: string, updatedAt: number, startMin: number) => ({
     ...base, id, updatedAt, date: '2027-01-05', startMin, lengthMin: 60, label: id,
-    activityId: null, ink: false, done: false, dirty: 0 as const,
+    activityId: null, done: false, dirty: 0 as const,
   })
   const results = []
   for (const order of [['a', 'b'], ['b', 'a']]) {

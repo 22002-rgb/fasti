@@ -1,9 +1,8 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { readDay, readLength, readRemind, readRepeat, readTime, type Repeat } from '../../shared/parse'
+import { readDay, readLength, readRemind, readTime } from '../../shared/parse'
 import { remindLabel } from '../../shared/schedule'
 import { DAY_END, DAY_START, addDays, dayLabel, formatLength, formatTime, SNAP } from '../../shared/time'
 import { useApp } from './app'
-import { repeatLabel } from './repeats'
 
 interface TypedProps<T> {
   label: string
@@ -146,6 +145,13 @@ export const RemindBox = (p: Rest<number> & { value: number | null; onChange: (v
   <Typed label="Reminder" show={remindLabel} read={readRemind} hint="such as 10m or 1h, or none" placeholder="None" optional {...p} />
 )
 
-export const RepeatBox = (p: Rest<Repeat> & { value: Repeat | null; onChange: (v: Repeat | null) => void }) => (
-  <Typed label="Repeats" show={repeatLabel} read={readRepeat} hint="such as every 2 weeks, or tue thu" placeholder="Never" optional {...p} />
+/** A plain number, such as a page. */
+export const NumberBox = ({ most, ...p }: Rest<number> & { label: string; hint: string; most?: number; value: number | null; onChange: (v: number | null) => void }) => (
+  <Typed
+    show={String} step={(v, d) => within((v ?? 0) + d, 0, most ?? 99_999)} {...p}
+    read={(t) => {
+      const n = /^\s*(?:p(?:age)?\.?\s*)?(\d{1,5})\s*(?:p|pages?)?\s*$/i.exec(t)
+      return n ? Math.min(Number(n[1]), most ?? 99_999) : undefined
+    }}
+  />
 )

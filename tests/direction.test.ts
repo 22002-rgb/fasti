@@ -1,16 +1,16 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { progress, record } from '../shared/campaigns'
-import type { Activity, Block, Campaign, Checkin, Vow } from '../shared/records'
-import { finishedTasks, habitDays, stillOpen } from '../shared/review'
+import type { Activity, Block, Campaign } from '../shared/records'
+import { finishedTasks, stillOpen } from '../shared/review'
 import { blockNotices, remindDates } from '../shared/schedule'
-import { addBlock, changeBlock, makeUsual, moveBlock, setRepeat } from '../src/data/blocks'
+import { addBlock, moveBlock } from '../src/data/blocks'
 import { db } from '../src/data/db'
-import { blocksOn, undo } from '../src/data/store'
+import { blocksOn } from '../src/data/store'
 
 const base = { updatedAt: 1, deletedAt: null }
 const block = (id: string, more: Partial<Block> = {}): Block =>
-  ({ ...base, id, date: '2027-03-02', startMin: 600, lengthMin: 60, label: id, activityId: null, ink: false, done: false, ...more })
+  ({ ...base, id, date: '2027-03-02', startMin: 600, lengthMin: 60, label: id, activityId: null, done: false, ...more })
 const act = (id: string, more: Partial<Activity> = {}) =>
   ({ ...base, id, title: id, tabId: 's', kind: 'task', dueDate: null, doneAt: null, campaignId: null, ...more }) as Activity
 const at = (s: string) => Date.parse(s)
@@ -53,22 +53,9 @@ describe('block reminders', () => {
   describe('are kept', () => {
     beforeEach(async () => {
       await Promise.all([db.blocks.clear(), db.cycles.clear(), db.activities.clear()])
-      await addBlock({ date: now.date, startMin: 600, lengthMin: 60, label: 'Class', activityId: null, ink: false, done: false, remind: 10 })
+      await addBlock({ date: now.date, startMin: 600, lengthMin: 60, label: 'Class', activityId: null, done: false, remind: 10 })
     })
     const only = async (date: string) => (await blocksOn(date))[0]
-    it('when a block starts to repeat, and by a lasting change', async () => {
-      const { id, saved } = setRepeat(await only(now.date), { weeks: 1, days: [1] })
-      await saved
-      expect((await only('2027-03-09')).remind).toBe(10)
-      const step = (await changeBlock(await only('2027-03-09'), { remind: null }, 'Changed'))!
-      const all = (await makeUsual(await only('2027-03-09')))!
-      expect((await only('2027-03-16')).remind ?? null).toBe(null)
-      expect((await only('2027-03-02')).remind).toBe(10)
-      await undo(all)
-      await undo(step)
-      expect((await only('2027-03-16')).remind).toBe(10)
-      expect(id).toBe((await only(now.date)).id)
-    })
     it('when it moves to another day', async () => {
       const b = await only(now.date)
       await moveBlock(b, { date: '2027-03-04', startMin: 900, lengthMin: 60 }, b.id, now.date)
@@ -113,11 +100,5 @@ describe('review', () => {
       act('Tax'), act('Gym', { kind: 'routine' }), act('Essay', { dueDate: '2027-03-04' }), act('Ads', { kind: 'project' }),
       act('Site', { kind: 'project', dueDate: '2027-03-06' }), act('Later', { dueDate: '2027-03-20' }), act('Placed'), act('Done', { doneAt: 1 }),
     ], [block('b', { activityId: 'Placed' })], '2027-03-07').map((a) => a.id)).toEqual(['Essay', 'Site', 'Tax'])
-  })
-  it('marks each habit day, a slip outweighing the rest', () => {
-    const c = (date: string, time: number, state: Checkin['state']) => ({ ...base, id: `${date}${time}`, vowId: 'v', date, time, state }) as Checkin
-    expect(habitDays({ id: 'v' } as Vow, [
-      c('2027-03-01', 480, 'held'), c('2027-03-02', 480, 'held'), c('2027-03-02', 600, 'slipped'), c('2027-03-03', 480, 'blank'),
-    ], ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04'])).toEqual(['held', 'slipped', 'blank', 'blank'])
   })
 })

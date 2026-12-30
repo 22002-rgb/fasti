@@ -44,10 +44,9 @@ export function nearestFit(
   return best
 }
 
-/** Something already on the day. A fixed or finished one may give up time but is never moved along. */
+/** Something already on the day. A finished one may give up time but is never moved along. */
 export interface Placed extends Slot {
   id: string
-  ink?: boolean
   done?: boolean
 }
 export interface Moved extends Slot {
@@ -63,7 +62,7 @@ function giveLater(after: Placed[], edge: number, limit: number): Moved[] | null
   for (const o of [...after].sort((a, b) => a.startMin - b.startMin)) {
     if (o.startMin >= edge) break
     const lengthMin = Math.max(SNAP, endOf(o) - edge)
-    if (edge + lengthMin > endOf(o) && (o.ink || o.done)) return null
+    if (edge + lengthMin > endOf(o) && o.done) return null
     out.push({ id: o.id, startMin: edge, lengthMin })
     edge += lengthMin
   }

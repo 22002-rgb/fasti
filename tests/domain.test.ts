@@ -73,9 +73,8 @@ describe('blocks that touch', () => {
     expect(stretch([next], me, 'end', 735)).toEqual({ slot: slot(600, 135), moved: [at('n', 735, 15)] })
     expect(stretch([next, at('m', 720, 30)], me, 'end', 735).moved).toEqual([at('n', 735, 15)].concat(at('m', 750, 15)))
   })
-  it('never push a fixed or finished one off its time', () => {
-    for (const held of [{ ink: true }, { done: true }])
-      expect(stretch([at('n', 660, 60, held)], me, 'end', 900)).toEqual({ slot: slot(600, 105), moved: [at('n', 705, 15)] })
+  it('never push a finished one off its time', () => {
+    expect(stretch([at('n', 660, 60, { done: true })], me, 'end', 900)).toEqual({ slot: slot(600, 105), moved: [at('n', 705, 15)] })
   })
   it('stop at the end of the day, and at 15 minutes', () => {
     expect(stretch([at('n', 1680, 60)], slot(1620, 60), 'end', 2000)).toEqual({ slot: slot(1620, 105), moved: [at('n', 1725, 15)] })

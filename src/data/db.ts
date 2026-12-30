@@ -1,6 +1,10 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { guessKind } from '../../shared/activities'
+import { type DayRule, RULE } from '../../shared/daytypes'
+import { cycleWeek, isPattern } from '../../shared/ordo'
 import { type Kind, TABLES, type TableName, type Tables, type Tab } from '../../shared/records'
+import { addDays, fastiNow, weekday } from '../../shared/time'
+import { heldDays } from '../../shared/vows'
 
 /** On the device, each record also carries a mark saying it still has to be sent. */
 export type Local<T> = T & { dirty: 0 | 1 }
@@ -60,13 +64,45 @@ export async function alignKinds() {
   }
 }
 
+/** Carries the count of anything asked about several times a day over to one tick a day. */
+export async function alignVows() {
+  const old = await db.vows.filter((v) => !v.since).toArray()
+  if (!old.length) return
+  const checkins = await db.checkins.toArray()
+  const today = fastiNow(new Date()).date
+  for (const v of old) {
+    const before = checkins.filter((c) => c.date < today || c.state === 'slipped')
+    await db.vows.put({ ...v, startCount: heldDays(v, before), since: today, updatedAt: v.updatedAt + 1, dirty: 1 })
+  }
+}
+
+/** Day templates set inside a semester pattern become rules of their own, on the same days as before. */
+export async function alignPatterns() {
+  const old = await db.cycles.filter((c) => c.deletedAt === null && isPattern(c) && Object.keys(c.templates).length > 0).toArray()
+  for (const c of old) {
+    const days = new Map<string, string[]>()
+    for (let i = 0, d = c.startDate; i < 7 * c.weeks; i++, d = addDays(c.startDate, i)) {
+      const typeId = c.templates[`${cycleWeek(c, d)}-${weekday(d)}`]
+      if (typeId) days.set(typeId, [...(days.get(typeId) ?? []), d])
+    }
+    for (const [typeId, dates] of days) {
+      const id = `${c.id}|${typeId}`
+      const value: DayRule = { id, typeId, unit: 'week', every: c.weeks, dates, until: c.endDate, made: 1 }
+      if (!(await db.prefs.get(RULE + id))) await db.prefs.put({ id: RULE + id, value, updatedAt: 1, deletedAt: null, dirty: 1 })
+    }
+    await db.cycles.put({ ...c, templates: {}, updatedAt: c.updatedAt + 1, dirty: 1 })
+  }
+}
+
 // updatedAt 1 means a renamed list from another device always wins over this default.
 db.on('ready', () =>
-  db.transaction('rw', db.tabs, db.activities, async () => {
+  db.transaction('rw', [db.tabs, db.activities, db.vows, db.checkins, db.cycles, db.prefs], async () => {
     const last = Math.max(-1, ...(await db.tabs.toArray()).map((t) => t.order))
     for (const t of FIRST_TABS)
       if (!(await db.tabs.get(t.id)))
         await db.tabs.put({ ...t, order: Math.max(t.order, last + 1), updatedAt: 1, deletedAt: null, dirty: 1 })
     await alignKinds()
+    await alignVows()
+    await alignPatterns()
   }),
 )

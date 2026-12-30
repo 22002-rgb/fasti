@@ -28,47 +28,6 @@ aside h2 {
   font-size: var(--small);
 }
 
-/* What kind of day it is meant to be */
-.aim {
-  max-width: 46rem;
-  margin: 0.2rem 0 1.3rem;
-  padding-left: 0.9rem;
-  font: 500 1.0625rem / 1.5 Cinzel, serif;
-  letter-spacing: 0.015em;
-  border-left: 2px solid var(--bronze);
-}
-.next-day {
-  display: grid;
-  gap: 0.8rem;
-  margin-bottom: 1.5rem;
-}
-.next-day label {
-  display: grid;
-  gap: 0.35rem;
-  color: var(--quiet);
-  font-size: var(--small);
-}
-.next-day input {
-  min-height: 46px;
-  padding: 0 0.8rem;
-  color: var(--ink);
-  font: 500 1rem Cinzel, serif;
-  background: #fff;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-}
-.next-day .chips button {
-  min-height: 34px;
-  padding: 0 0.7rem;
-  font-size: var(--small);
-  background: #fff;
-  border: 1px solid var(--edge);
-}
-
-aside .aim {
-  margin: 0.2rem 0 0;
-}
-
 /* Timeline */
 .timeline {
   position: relative;
@@ -127,12 +86,9 @@ aside .aim {
   inset-inline: 0;
   display: flex;
   background: #fff;
-  border: 1px dashed #a9a39a;
+  border: 1px solid #a9a39a;
   transition: box-shadow var(--quick), border-color var(--quick);
   border-radius: var(--radius);
-}
-.block[data-ink] {
-  border: 1px solid #5c5751;
 }
 .block[data-done] {
   background: var(--side);
@@ -261,80 +217,115 @@ aside .aim {
 }
 
 
-/* Habits */
-.due-now {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.6rem;
-  padding: 0.45rem 0.5rem 0.45rem 0.8rem;
-  background: var(--blush);
+/* What the day must have */
+.must {
+  padding: 0.8rem 0.9rem 0.85rem;
+  background: #fff;
+  border: 1px solid var(--stone);
+  border-top: 3px solid var(--oxblood);
   border-radius: var(--radius);
-  font-size: var(--small);
+  transition: border-color var(--quick);
 }
-.due-now span {
-  min-width: 0;
+.must[data-won] {
+  border-top-color: var(--bronze);
 }
-.due-now small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.must h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
 }
-.due-now button {
-  flex: none;
+.must[data-won] h2 {
+  color: #80632b;
 }
-.habits table {
-  width: 100%;
-  border-collapse: collapse;
+.must h2 span {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.habits :is(th, td) {
+.must h2 small {
+  font-size: 0.9375rem;
+}
+.must ul {
+  margin: 0.25rem 0 0.1rem;
   padding: 0;
+  list-style: none;
 }
-.habits thead th {
-  width: 40px;
-  color: var(--quiet);
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-.habits th[scope='row'] {
-  font-weight: 400;
-  text-align: left;
-}
-.habits th button {
+.must .todo-body {
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
   min-height: 38px;
-  padding: 0 !important;
-  font-size: 0.875rem;
-  text-align: left;
-  border: 0 !important;
 }
-.mark {
+.must div.todo-body {
+  cursor: default;
+}
+.must .todo-body span {
+  font-weight: 550;
+}
+.must .run {
+  min-width: 3.6rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.must [data-kept] .todo-body span {
+  color: var(--quiet);
+  font-weight: 400;
+}
+.must .circle[aria-checked='true'] i {
+  background: var(--bronze);
+  border-color: var(--bronze);
+}
+.must li:not(:has(.circle, .lead)) {
+  margin-left: 0;
+}
+.must .key {
+  margin-top: 0.4rem;
+}
+.tiles {
   display: grid;
-  place-items: center;
-  width: 40px;
-  height: 38px;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--stone);
 }
-.mark i {
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid #8b867e;
-  border-radius: 50%;
-  transition: background var(--quick);
+.tiles > div {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 3px;
 }
-.mark[data-state='held'] i {
-  background: var(--ink);
-  border-color: var(--ink);
+.tiles button {
+  display: flex;
+  align-items: end;
+  height: 20px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--stone);
+  border-radius: 3px;
 }
-.mark[data-state='slipped'] i {
+.tiles button[data-today] {
+  box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 2.5px var(--quiet);
+}
+.tiles i {
+  width: 100%;
+  background: #cbbd9c;
+  transition: height var(--quick);
+}
+.tiles [data-won] i {
+  background: var(--bronze);
+}
+.tiles b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.panel .must {
+  margin: -0.4rem 0 0;
+  padding: 0;
+  background: none;
   border: 0;
-  border-radius: 0;
-  background:
-    linear-gradient(45deg, transparent 44%, var(--oxblood) 44% 56%, transparent 56%),
-    linear-gradient(-45deg, transparent 44%, var(--oxblood) 44% 56%, transparent 56%);
 }
-.mark:disabled {
-  opacity: 0.35;
+.panel .must h2 {
+  padding-right: 3rem;
 }
 
 /* Tasks beside the day */
@@ -419,21 +410,6 @@ aside .aim {
   }
   aside {
     display: contents;
-  }
-  .aim {
-    font-size: 0.9375rem;
-  }
-  .bar .due-now {
-    margin: 0.3rem 0 0.2rem;
-    padding: 0.25rem 0.25rem 0.25rem 0.7rem;
-  }
-  .bar .due-now span {
-    display: flex;
-    gap: 0.5rem;
-    white-space: nowrap;
-  }
-  .bar .due-now .primary {
-    min-height: 36px;
   }
 }
 

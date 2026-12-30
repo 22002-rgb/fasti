@@ -1,6 +1,7 @@
+import { type Daily, isKept, mustsOn } from './daily'
 import { endOf } from './layout'
-import type { Block, Checkin, Vow } from './records'
-import { addDays, formatLength, formatTime } from './time'
+import type { Block } from './records'
+import { addDays, DAY_START, formatLength, formatTime } from './time'
 
 /** The local calendar date and minute for a moment in a time zone. */
 export function localIn(timeZone: string, at: number): { date: string; minute: number } {
@@ -37,44 +38,34 @@ export interface Notice {
   tag: string
   /** The day to open when it is pressed. */
   date?: string
-  /** Set on a check-in, so it can be answered from the notification itself. */
-  checkin?: { date: string; time: number; many: boolean }
+  /** Set when all that is left can be answered from the notification itself. */
+  checkin?: { date: string; many: boolean }
 }
 
-export interface Reminder {
-  at: number
-  date: string
-  time: number
-  vows: Vow[]
-}
+/** The Fasti day of a moment in a time zone. */
+export const dayIn = (timeZone: string, at: number) => localIn(timeZone, at - DAY_START * 60_000).date
 
-/** One reminder for each check-in time after `from` and up to `to`, covering every vow due. */
-export function remindersBetween(
-  vows: Vow[], checkins: Checkin[], timeZone: string, from: number, to: number,
-): Reminder[] {
-  const active = vows.filter((v) => v.active && v.deletedAt === null)
-  const answered = new Set(
-    checkins.filter((c) => c.deletedAt === null && c.state !== 'blank').map((c) => c.id),
-  )
-  const times = [...new Set(active.flatMap((v) => v.times))]
-  const out: Reminder[] = []
-  const last = addDays(localIn(timeZone, to).date, 1)
-  for (let date = addDays(localIn(timeZone, from).date, -1); date <= last; date = addDays(date, 1))
-    for (const time of times) {
-      const at = momentOf(timeZone, date, time)
-      if (at <= from || at > to) continue
-      const due = active.filter(
-        (v) => v.times.includes(time) && !answered.has(`${v.id}|${date}|${time}`),
-      )
-      if (due.length) out.push({ at, date, time, vows: due })
-    }
-  return out.sort((a, b) => a.at - b.at)
-}
+/** The pref that holds when to say what is left of the day. Null is never. */
+export const DAILY_PREF = 'daily'
+export const DAILY_TIME = 21 * 60
 
-export const reminderText = (r: Reminder) => ({
-  title: `${formatTime(r.time)} check-in`,
-  body: r.vows.map((v) => v.name).join(', '),
-})
+/** One a day, at the chosen time, naming whatever must still be done. None once the day is won. */
+export function dailyNotices(daily: Daily, timeZone: string, from: number, to: number, minute: number | null): Notice[] {
+  if (minute === null) return []
+  const out: Notice[] = []
+  for (const date of remindDates(timeZone, from, to)) {
+    const at = momentOf(timeZone, date, minute)
+    if (at <= from || at > to) continue
+    const left = mustsOn(date, date, daily).filter((m) => !isKept(m, date, daily))
+    if (!left.length) continue
+    out.push({
+      at, date, tag: 'daily', title: left.length === 1 ? '1 left to win the day' : `${left.length} left to win the day`,
+      body: left.map((m) => m.title).join(', '),
+      ...(left.every((m) => m.vow) && { checkin: { date, many: left.length > 1 } }),
+    })
+  }
+  return out
+}
 
 /** The pref that holds the reminder every block gets unless it says otherwise. */
 export const REMIND_PREF = 'remind'

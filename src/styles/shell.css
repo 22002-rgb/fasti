@@ -72,8 +72,7 @@
 .everywhere :disabled {
   color: #c4beb4;
 }
-.now-next,
-.due-now {
+.now-next {
   order: 3;
   width: 100%;
 }
@@ -108,15 +107,15 @@
 .now-next a {
   margin-left: auto;
 }
-.close-link {
+.bar nav .day-type {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-weight: 600;
-  text-decoration: none;
+  max-width: 14rem;
+  overflow: hidden;
+  white-space: nowrap;
 }
-.close-link .icon {
-  width: 16px;
+.bar nav .tally[data-won] {
+  color: #80632b;
 }
 .switch {
   display: flex;

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Icon } from './Icon'
 
 export { Panel } from './Panel'
 
@@ -66,7 +67,7 @@ export function SavedText(p: {
 }
 
 /** A one-line box that adds something and empties itself. */
-export function AddLine(p: { label: string; button?: string; onAdd: (text: string) => void }) {
+export function AddLine(p: { label: string; placeholder?: string; button?: string; onAdd: (text: string) => void }) {
   const [text, setText] = useState('')
   return (
     <form
@@ -80,7 +81,7 @@ export function AddLine(p: { label: string; button?: string; onAdd: (text: strin
     >
       <input
         aria-label={p.label}
-        placeholder={p.label}
+        placeholder={p.placeholder ?? p.label}
         maxLength={300}
         autoComplete="off"
         value={text}
@@ -110,22 +111,17 @@ export function Choice<T extends string | number>(p: {
   )
 }
 
-export function InkField(p: { name: string; ink: boolean; onChange: (ink: boolean) => void }) {
+/** The colour that marks a type of day. A plain day has none. */
+export const Swatch = ({ hue }: { hue?: number | null }) => <i className="swatch" data-hue={hue ?? undefined} aria-hidden="true" />
+
+export function StarButton(p: { title: string; on: boolean; says: string; onPress: () => void }) {
   return (
-    <fieldset className="ink">
-      <legend>Kind</legend>
-      {[false, true].map((ink) => (
-        <label key={String(ink)}>
-          <input type="radio" name={p.name} checked={p.ink === ink} onChange={() => p.onChange(ink)} />
-          <span>{ink ? 'Fixed' : 'Flexible'}</span>
-        </label>
-      ))}
-    </fieldset>
+    <button type="button" className="icon-button star" aria-pressed={p.on} aria-label={`Must do ${p.title}`} title={p.says} onClick={p.onPress}><Icon name="star" /></button>
   )
 }
 
 /** A few choices side by side, for when there are too few to need a menu. */
-export function Segments<T extends string>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; hideLabel?: boolean }) {
+export function Segments<T extends string>(p: { label: string; value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; hideLabel?: boolean }) {
   return (
     <div className="field" role="group" aria-label={p.label}>
       {!p.hideLabel && <span>{p.label}</span>}

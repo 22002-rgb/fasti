@@ -66,7 +66,7 @@ test('tapping open time adds a block there', async ({ page }) => {
   await expect(page.locator('.landing')).toBeVisible()
   await form.getByLabel('What to add').fill('Read')
   await page.keyboard.press('Enter')
-  await expect(body(page, 'Read')).toHaveAccessibleName('Read, 12pm to 12:15pm. Edit')
+  await expect(body(page, 'Read')).toHaveAccessibleName('Read, 12pm to 12:15pm. Open')
 })
 
 test('drags, finds the nearest gap, and undoes', async ({ page }) => {

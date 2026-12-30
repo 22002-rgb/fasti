@@ -4,10 +4,12 @@ import {
   verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server'
 import {
-  type Block, type Checkin, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Vow,
+  type Activity, type Block, type Checkin, type Pref, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Vow,
 } from '../shared/records'
+import { dayTick, keptDays } from '../shared/daily'
+import { dayTypesOf } from '../shared/daytypes'
 import { type Plan, resolveDay } from '../shared/ordo'
-import { blockNotices, type Notice, REMIND_PREF, remindDates, remindersBetween, reminderText } from '../shared/schedule'
+import { blockNotices, DAILY_PREF, DAILY_TIME, dailyNotices, dayIn, type Notice, REMIND_PREF, remindDates } from '../shared/schedule'
 import type { Env } from './index'
 import { fromB64url, newVapidKeys, send, type Subscription, toB64url, type VapidKeys } from './push'
 
@@ -116,7 +118,7 @@ export class Store extends DurableObject<Env> {
             at: Date.now(), title: 'Fasti', body: 'This is how a reminder looks, sounds and feels.', tag: 'test',
           }) })
         case 'POST checkin':
-          await this.allHeld(body)
+          await this.allKept(body)
           return json({})
       }
       throw new Refusal('Not found.', 404)
@@ -277,8 +279,8 @@ export class Store extends DurableObject<Env> {
     this.setMeta('origin', url.origin)
     const moved = validZone(req.timeZone) && req.timeZone !== this.meta('timeZone')
     if (moved) this.setMeta('timeZone', req.timeZone)
-    // Goals and most choices never change what is due.
-    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || c.data.id === REMIND_PREF)))
+    // Goals, books and the hours shown never change what is due.
+    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || /^(rule\||kind\||remind$|daily$)/.test(c.data.id))))
       await this.schedule()
 
     const rows = this.rows<{ tbl: string; rev: number; data: string }>(
@@ -347,19 +349,19 @@ export class Store extends DurableObject<Env> {
     return row && (JSON.parse(row.data) as T)
   }
 
-  /** "All held", pressed on a notification. Habits already answered keep their answer. */
-  private async allHeld({ date, time }: Record<string, any>) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || !Number.isInteger(time)) throw new Refusal('That check-in is not valid.')
+  /** "All kept", pressed on a notification: everything kept daily is ticked for that day. */
+  private async allKept({ date }: Record<string, any>) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Refusal('That check-in is not valid.')
     const at = Date.now()
     this.ctx.storage.transactionSync(() => {
       let rev = this.meta<number>('rev') ?? 0
       for (const v of this.table<Vow>('vows')) {
-        if (!v.active || v.deletedAt !== null || !v.times.includes(time)) continue
-        const id = `${v.id}|${date}|${time}`
+        if (!v.active || v.deletedAt !== null) continue
+        const id = dayTick(v.id, date)
         const old = this.one<Checkin>('checkins', id)
         if (old && old.deletedAt === null && old.state !== 'blank') continue
         const made: Checkin = {
-          id, vowId: v.id, date, time, state: 'held', updatedAt: Math.max(at, (old?.updatedAt ?? 0) + 1), deletedAt: null,
+          id, vowId: v.id, date, time: 0, state: 'held', updatedAt: Math.max(at, (old?.updatedAt ?? 0) + 1), deletedAt: null,
         }
         this.sql.exec('INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?)', 'checkins', id, made.updatedAt, ++rev, JSON.stringify(made))
       }
@@ -368,21 +370,30 @@ export class Store extends DurableObject<Env> {
     await this.schedule()
   }
 
-  /** Everything to send after `from` and up to `to`: habit check-ins, and blocks that ask for it. */
+  /** Everything to send after `from` and up to `to`: what is left of the day, and blocks that ask for it. */
   private reminders(from: number, to: number): Notice[] {
     const zone = this.meta<string>('timeZone') ?? 'UTC'
     const dates = remindDates(zone, from, to)
     const span = [dates[0], dates.at(-1)!] as const
-    const checkins = remindersBetween(this.table<Vow>('vows'), this.dated<Checkin>('checkins', ...span), zone, from, to)
-      .map((r): Notice => ({
-        at: r.at, tag: reminderText(r).title, ...reminderText(r), date: r.date, checkin: { date: r.date, time: r.time, many: r.vows.length > 1 },
-      }))
     const saved = this.dated<Block>('blocks', ...span)
-    const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), events: this.table('events') }
+    const prefs = this.table<Pref>('prefs').filter((p) => p.deletedAt === null)
+    const minutes = (id: string, otherwise: number | null) => {
+      const p = prefs.find((x) => x.id === id)
+      return p ? (typeof p.value === 'number' ? p.value : null) : otherwise
+    }
+    const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), events: this.table('events'), types: dayTypesOf(prefs) }
     const blocks = dates.flatMap((d) => resolveDay(d, saved.filter((b) => b.date === d), plan).blocks)
-    const usual = this.one<{ value: unknown; deletedAt: number | null }>('prefs', REMIND_PREF)
-    const minutes = usual?.deletedAt === null && typeof usual.value === 'number' ? usual.value : null
-    return [...checkins, ...blockNotices(blocks, zone, from, to, minutes)].sort((a, b) => a.at - b.at)
+    const activities = this.table<Activity>('activities').filter((a) => a.star)
+    // A project starred some days ago may have been done since.
+    const since = activities.reduce((d, a) => (a.kind === 'project' && a.star! < d ? a.star! : d), span[0])
+    const daily = {
+      vows: this.table<Vow>('vows'), activities, dayOf: (at: number) => dayIn(zone, at),
+      kept: keptDays(this.dated('checkins', since, span[1]), since < span[0] ? this.dated('blocks', since, span[1]) : saved),
+    }
+    return [
+      ...dailyNotices(daily, zone, from, to, minutes(DAILY_PREF, DAILY_TIME)),
+      ...blockNotices(blocks, zone, from, to, minutes(REMIND_PREF, null)),
+    ].sort((a, b) => a.at - b.at)
   }
 
   /** Wakes at the next reminder, in the time zone of the device that synced last. */
