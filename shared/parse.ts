@@ -190,7 +190,7 @@ export function readTime(text: string): number | undefined {
 }
 
 /** A typed length: 1h 30m, 1:30, 1.5h, 90, or 2, where a small bare number means hours. */
-export function readLength(text: string): number | undefined {
+export function readLength(text: string, most = DAY_END - DAY_START, step = SNAP): number | undefined {
   const t = text.trim().toLowerCase().replace(/\s+/g, '')
   const m = /^(?:(\d+(?:[.,]\d+)?)h(?:rs?|ours?)?)?(?:(\d+)(?:m(?:ins?|inutes?)?)?)?$/.exec(t)
   const clock = /^(\d{1,2}):([0-5]\d)$/.exec(t)
@@ -199,7 +199,7 @@ export function readLength(text: string): number | undefined {
   else if (!m || !t) return undefined
   else if (m[1]) minutes = Number(m[1].replace(',', '.')) * 60 + Number(m[2] ?? 0)
   else minutes = /m/.test(t) || Number(m[2]) >= 10 ? Number(m[2]) : Number(m[2]) * 60
-  return minutes > 0 && minutes <= DAY_END - DAY_START ? Math.max(SNAP, Math.round(minutes / SNAP) * SNAP) : undefined
+  return minutes > 0 && minutes <= most ? Math.max(step, Math.round(minutes / step) * step) : undefined
 }
 
 /** A typed day: fri, tomorrow, 12 march. `near` lets a day without a year be one just gone. */

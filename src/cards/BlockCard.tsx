@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { type Moved, nearestFit, overlaps, type Slot, squeezeIn, stretch } from '../../shared/layout'
+import { endOf, type Moved, nearestFit, overlaps, type Slot, squeezeIn, stretch } from '../../shared/layout'
+import { BOOK } from '../../shared/books'
 import { originOf } from '../../shared/ordo'
 import type { Activity, Block } from '../../shared/records'
 import { DAY_END } from '../../shared/time'
 import {
-  addBlock, blockFrom, changeBlock, deleteBlock, deleteFromNow, idAfterMove, moveBlock, setDone,
+  addBlock, blockFrom, changeBlock, deleteBlock, deleteFromNow, earlyEnd, finishEarly, idAfterMove, moveBlock, setDone,
 } from '../data/blocks'
 import { blocksOn } from '../data/store'
 import type { DragMode, Source } from '../plan/useBlockDrag'
@@ -30,6 +31,7 @@ export function useBlockActions() {
     /** Something let go on the timeline: a task from the list, or a block moved or stretched. */
     drop: async (source: Source, to: Slot & { date: string }, mode: DragMode, moved: Moved[], blocks: Block[], activities: Activity[]) => {
       if (source.startMin === null) {
+        if (source.id.startsWith(BOOK)) return run(addBlock({ ...to, label: source.label, activityId: source.id, done: false }))
         const a = activities.find((x) => x.id === source.id)
         return a ? run(addBlock(blockFrom(a, to.date, to.startMin, to.lengthMin))) : false
       }
@@ -47,16 +49,22 @@ export function useBlockActions() {
       return run(deleteFromNow(b))
     },
     toggleDone: (b: Block) => run(setDone(b, !b.done)),
+    /** Ends what is on now, and moves whatever comes straight after up to meet it. */
+    early: (b: Block, blocks: Block[]) => {
+      const end = earlyEnd(b, now.minute)
+      const next = blocks.find((x) => x.startMin >= endOf(b))
+      return end === null ? undefined : run(finishEarly(b, next?.done ? undefined : next, end))
+    },
   }
 }
 
 /** Changes save as you make them, and each can be undone. */
 export function BlockCard(p: { id: string; date: string; onClose: () => void }) {
-  const { open, say, phone } = useApp()
+  const { open, say, phone, now } = useApp()
   const blocks = useLiveQuery(() => blocksOn(p.date), [p.date])
   const activities = useRows('activities')
   const templates = useRows('templates')
-  const { edit, move, remove, removeAll, toggleDone } = useBlockActions()
+  const { edit, move, remove, removeAll, toggleDone, early } = useBlockActions()
   const block = blocks?.find((b) => b.id === p.id)
   if (!block || !blocks || !templates || !activities) return null
 
@@ -104,8 +112,12 @@ export function BlockCard(p: { id: string; date: string; onClose: () => void }) 
           <LengthBox value={block.lengthMin} onChange={length} />
         </div>
         {!phone && <ReminderField block={block} onChange={(remind) => void edit(block, { remind }, 'Changed')} />}
+        {!phone && block.activityId?.startsWith(BOOK) && <p className="key"><a href={`#reading/${block.activityId.slice(BOOK.length)}`} onClick={p.onClose}>Open the book</a></p>}
         {!phone && type && <p className="key">Part of <a href={`#days/${type.id}`}>{type.name}</a>. A change here is for this day only.</p>}
         <div className="card-foot">
+          {block.date === now.date && earlyEnd(block, now.minute) !== null && (
+            <button type="button" onClick={() => void early(block, blocks)}><Icon name="check" />Finish early</button>
+          )}
           <button type="button" onClick={() => void remove(block)}><Icon name="trash" />{origin?.kind === 'cycle' ? 'Delete this one' : 'Delete'}</button>
           {origin?.kind === 'cycle' && !phone && <button type="button" onClick={() => void removeAll(block)}>Delete all from now</button>}
         </div>

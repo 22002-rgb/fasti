@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { type ReactNode, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { visibleRange } from '../../shared/layout'
 import type { Block } from '../../shared/records'
 import { useBlockActions } from '../cards/BlockCard'
@@ -8,7 +8,8 @@ import { dayOn } from '../data/store'
 import { Timeline } from '../plan/Timeline'
 import { useBlockDrag } from '../plan/useBlockDrag'
 import { useApp, useRows, useWide } from '../ui/app'
-import { Todo } from './Todo'
+import { Habits } from './Habits'
+import { PlaceAll, Todo } from './Todo'
 
 const NONE: Block[] = []
 
@@ -19,7 +20,7 @@ export function useDay(date: string) {
 }
 
 /** One day to plan: its timeline, with tasks beside it to drag in where there is room. */
-export function Planner({ date, must }: { date: string; must: (blocks: Block[], dragging: ReturnType<typeof useBlockDrag>) => ReactNode }) {
+export function Planner({ date }: { date: string }) {
   const { now, open, card, add, draft } = useApp()
   const wide = useWide()
   const isToday = date === now.date
@@ -77,9 +78,9 @@ export function Planner({ date, must }: { date: string; must: (blocks: Block[], 
         </div>
         {wide && (
           <aside>
-            {must(blocks, dragging)}
+            <Habits date={date} blocks={blocks} dragging={dragging} />
             <section aria-label="Tasks">
-              <h2>Tasks</h2>
+              <h2>Tasks <PlaceAll dates={[date]} blocks={blocks} /></h2>
               <Todo blocks={blocks} date={date} minute={isToday ? now.minute : 0} dragging={dragging} />
             </section>
           </aside>

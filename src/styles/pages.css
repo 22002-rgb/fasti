@@ -256,9 +256,6 @@ main.day-types > * + * {
 .pick-day:disabled small {
   color: inherit;
 }
-.pick-day[data-holiday]:not([data-hue]) {
-  background: var(--side);
-}
 .pick-day[data-today] {
   color: var(--oxblood);
   font-weight: 700;
@@ -438,6 +435,14 @@ main.reading > * + * {
 }
 .book-now .card-foot {
   gap: 0.75rem;
+}
+.book-now .card-foot > span {
+  flex: none;
+  display: flex;
+  gap: 0.35rem;
+}
+.book-now .card-foot button {
+  padding: 0 0.6rem;
 }
 .book-now .card-foot p {
   display: grid;
@@ -727,10 +732,6 @@ main.goals > .goal-form {
 .band[data-thin] .effort {
   fill: var(--oxblood);
 }
-.band .rest {
-  fill: var(--stone);
-  opacity: 0.6;
-}
 .band .hit {
   fill: transparent;
 }
@@ -790,7 +791,7 @@ main.goals > .goal-form {
 .review h2 {
   margin-bottom: 0.5rem;
 }
-.review > :is(.figures, .days) {
+.review > :is(.figures, .days, .mosaic) {
   grid-column: 1 / -1;
 }
 .figures {
@@ -909,6 +910,9 @@ main.goals > .goal-form {
   background: var(--bronze);
   border-color: var(--bronze);
 }
+.review td i[data-state='free'] {
+  border: 1.5px solid var(--edge);
+}
 .review td i[data-state='none'] {
   width: 4px;
   height: 4px;
@@ -957,9 +961,6 @@ main.goals > .goal-form {
 }
 .ahead button:focus-visible {
   outline-offset: -2px;
-}
-.ahead button[data-holiday] {
-  background: var(--side);
 }
 .ahead b {
   font-size: var(--small);
@@ -1027,3 +1028,73 @@ main.goals > .goal-form {
   color: var(--quiet);
 }
 
+
+/* The year in days won */
+.mosaic h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+}
+.mosaic-scroll {
+  overflow-x: auto;
+}
+.mosaic-months,
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(9px, 1fr));
+  gap: 3px;
+  min-width: 640px;
+}
+.mosaic-months {
+  margin-bottom: 0.25rem;
+  color: var(--quiet);
+  font-size: 0.6875rem;
+}
+.mosaic-months span {
+  grid-row: 1;
+  width: 0;
+}
+.tiles {
+  grid-template-rows: repeat(7, auto);
+  grid-auto-flow: column;
+  padding: 2px;
+}
+:where(.mosaic) :is(.tiles button, .key i) {
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 0;
+  background: var(--stone);
+  border: 0;
+  border-radius: 2px;
+}
+.tiles [data-ahead] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--stone);
+}
+.mosaic [data-share='some'] {
+  background: #ddd0b3;
+}
+.mosaic [data-share='most'] {
+  background: #c3aa78;
+}
+.mosaic [data-share='won'] {
+  background: var(--bronze);
+}
+.tiles [data-today] {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 1px;
+}
+.mosaic .key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+  margin-top: 0.6rem;
+}
+.mosaic .key i {
+  width: 11px;
+}
+.mosaic .key i:not(:first-child) {
+  margin-left: 0.6rem;
+}

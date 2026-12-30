@@ -271,11 +271,23 @@ button.primary:disabled {
   border-radius: 3px;
 }
 
-/* The star that makes something a must */
+/* The star that puts something first */
 .star[aria-pressed='true'] .icon,
 .star-line[aria-pressed='true'] .icon {
   color: var(--bronze);
   fill: currentColor;
+}
+.star[data-lit]:not([aria-pressed='true']) .icon {
+  color: var(--bronze);
+}
+.star-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+.star-row .typed-box {
+  width: 7rem;
 }
 .star-line {
   display: inline-flex;

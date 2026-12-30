@@ -32,10 +32,10 @@ export interface Tx {
 const allTables = () => TABLES.map((t) => db[t])
 
 export async function loadPlan(): Promise<Plan> {
-  const [cycles, templates, events, prefs] = await Promise.all([
-    db.cycles.toArray(), db.templates.toArray(), db.events.toArray(), db.prefs.toArray(),
+  const [cycles, templates, prefs] = await Promise.all([
+    db.cycles.toArray(), db.templates.toArray(), db.prefs.toArray(),
   ])
-  return { cycles, templates, events, types: dayTypesOf(prefs) }
+  return { cycles, templates, types: dayTypesOf(prefs) }
 }
 
 export async function dayOn(date: string) {

@@ -6,9 +6,11 @@ import {
 import {
   type Activity, type Block, type Checkin, type Pref, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Vow,
 } from '../shared/records'
-import { dayTick, keptDays } from '../shared/daily'
+import { booksOf, withBlocks } from '../shared/books'
+import { type Daily, dayTick, keptDays } from '../shared/daily'
 import { dayTypesOf } from '../shared/daytypes'
 import { type Plan, resolveDay } from '../shared/ordo'
+import { mondayOf } from '../shared/time'
 import { blockNotices, DAILY_PREF, DAILY_TIME, dailyNotices, dayIn, type Notice, REMIND_PREF, remindDates } from '../shared/schedule'
 import type { Env } from './index'
 import { fromB64url, newVapidKeys, send, type Subscription, toB64url, type VapidKeys } from './push'
@@ -279,8 +281,8 @@ export class Store extends DurableObject<Env> {
     this.setMeta('origin', url.origin)
     const moved = validZone(req.timeZone) && req.timeZone !== this.meta('timeZone')
     if (moved) this.setMeta('timeZone', req.timeZone)
-    // Goals, books and the hours shown never change what is due.
-    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || /^(rule\||kind\||remind$|daily$)/.test(c.data.id))))
+    // Goals and the hours shown never change what is due.
+    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || /^(rule\||kind\||book\||remind$|daily$)/.test(c.data.id))))
       await this.schedule()
 
     const rows = this.rows<{ tbl: string; rev: number; data: string }>(
@@ -381,14 +383,16 @@ export class Store extends DurableObject<Env> {
       const p = prefs.find((x) => x.id === id)
       return p ? (typeof p.value === 'number' ? p.value : null) : otherwise
     }
-    const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), events: this.table('events'), types: dayTypesOf(prefs) }
+    const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), types: dayTypesOf(prefs) }
     const blocks = dates.flatMap((d) => resolveDay(d, saved.filter((b) => b.date === d), plan).blocks)
     const activities = this.table<Activity>('activities').filter((a) => a.star)
-    // A project starred some days ago may have been done since.
-    const since = activities.reduce((d, a) => (a.kind === 'project' && a.star! < d ? a.star! : d), span[0])
-    const daily = {
+    const books = booksOf(prefs).filter((b) => b.shelf === 'now')
+    // A project starred some days ago may have been done since, and a book is read over many days.
+    const since = [mondayOf(span[0]), ...activities.filter((a) => a.kind === 'project').map((a) => a.star!), ...books.map((b) => b.startedOn ?? span[0])].sort()[0]
+    const past = this.dated<Block>('blocks', since, span[1])
+    const daily: Daily = {
       vows: this.table<Vow>('vows'), activities, dayOf: (at: number) => dayIn(zone, at),
-      kept: keptDays(this.dated('checkins', since, span[1]), since < span[0] ? this.dated('blocks', since, span[1]) : saved),
+      kept: keptDays(this.dated('checkins', since, span[1]), past), books: withBlocks(books, past),
     }
     return [
       ...dailyNotices(daily, zone, from, to, minutes(DAILY_PREF, DAILY_TIME)),

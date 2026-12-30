@@ -1,4 +1,4 @@
-import type { CalendarEvent, Pref } from './records'
+import type { Pref } from './records'
 import { addDays, DAY_NAMES, daysBetween, shortDate, weekday } from './time'
 
 /** How often some days come round. */
@@ -61,15 +61,11 @@ export function anchors(dates: string[], every: Every): string[] {
   return out
 }
 
-export const isHoliday = (date: string, events: CalendarEvent[]) =>
-  events.some((e) => e.deletedAt === null && e.kind === 'holiday' && e.startDate <= date && date <= e.endDate)
-
 export const ruleOn = (date: string, rules: DayRule[]) => rules.find((r) => runsOn(r, date))
-/** The type of a day, or null for a plain one. By hand, then holidays, then the latest rule. */
-export function typeOn(date: string, types: DayTypes, events: CalendarEvent[]): string | null {
+/** The type of a day, or null for a plain one. By hand, or else by the latest rule. */
+export function typeOn(date: string, types: DayTypes): string | null {
   const pick = types.picks.get(date)
   if (pick !== undefined) return pick || null
-  if (isHoliday(date, events)) return null
   return ruleOn(date, types.rules)?.typeId || null
 }
 

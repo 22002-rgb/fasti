@@ -3,8 +3,9 @@ import * as ece from 'http_ece'
 import { createECDH, randomBytes, webcrypto } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { goalText, padOf, savePad, sessionsOf, todoGroups } from '../shared/activities'
+import type { Reading } from '../shared/books'
 import type { Daily } from '../shared/daily'
-import { isThinning } from '../shared/campaigns'
+import { isThinning, nextForGoals } from '../shared/campaigns'
 import type { Activity, Block, Campaign, Checkin, Tab, Vow } from '../shared/records'
 import { dailyNotices, momentOf } from '../shared/schedule'
 import { heldDays } from '../shared/vows'
@@ -37,13 +38,13 @@ describe('vow counts', () => {
 
 describe('reminders', () => {
   const day = (d: string, h: number) => Date.parse(`${d}T00:00:00Z`) + h * 3_600_000
-  const daily = (more: Partial<Daily>): Daily => ({ vows: [], activities: [], kept: new Map(), dayOf: (at) => new Date(at).toISOString().slice(0, 10), ...more })
+  const daily = (more: Partial<Daily>): Daily => ({ vows: [], activities: [], books: [], kept: new Map(), dayOf: (at) => new Date(at).toISOString().slice(0, 10), ...more })
   const promise = (id: string) => ({ ...vow(id, []), since: '2027-01-01' })
   const send = (d: Daily, minute: number | null = 1260) => dailyNotices(d, 'UTC', day('2027-01-05', 6), day('2027-01-05', 23), minute)
-  it('says once a day what must still be done, and nothing once the day is won', () => {
+  it('says once a day what is left, and nothing once that is done', () => {
     const vows = [promise('games'), promise('scrolling')]
     const [n] = send(daily({ vows }))
-    expect(n).toMatchObject({ at: day('2027-01-05', 21), title: '2 left to win the day', body: 'games, scrolling', checkin: { date: '2027-01-05', many: true } })
+    expect(n).toMatchObject({ at: day('2027-01-05', 21), title: '2 left today', body: 'games, scrolling', checkin: { date: '2027-01-05', many: true } })
     const kept = new Map([['games', new Set(['2027-01-05'])]])
     expect(send(daily({ vows, kept }))[0].body).toBe('scrolling')
     expect(send(daily({ vows: [vows[0]], kept }))).toEqual([])
@@ -54,6 +55,9 @@ describe('reminders', () => {
     const essay = { ...base, id: 'e', title: 'Essay', kind: 'task', star: '2027-01-05', doneAt: null } as Activity
     const [n] = send(daily({ vows: [promise('games')], activities: [essay] }))
     expect([n.body, n.checkin]).toEqual(['Essay, games', undefined])
+    const book = { id: 'b', title: 'The Leopard', shelf: 'now', length: 300, startedOn: '2027-01-01', finishBy: '2027-01-08', time: {}, read: { '2027-01-05': 10 } } as unknown as Reading
+    const [r] = send(daily({ vows: [promise('games')], books: [book] }))
+    expect([r.title, r.body, r.checkin]).toEqual(['2 left today', 'games, The Leopard 1h 5m', undefined])
   })
   it('follows the time zone, clock changes and late nights', () => {
     const iso = (z: string, d: string, m: number) => new Date(momentOf(z, d, m)).toISOString()
@@ -70,25 +74,29 @@ describe('the tasks beside a day', () => {
     ({ ...base, id, title: id, tabId: 'm', kind: 'task', dueDate, doneAt: null, ...more }) as Activity
   const block = (activityId: string, startMin: number, done = false, date = '2027-01-05') =>
     ({ ...base, id: activityId, date, activityId, startMin, lengthMin: 60, done }) as Block
-  const list = (a: Activity[], b: Block[] = [], now = 600) => {
-    const g = todoGroups(a, tabs, b, '2027-01-05', now)
-    return [g.due.map((x) => x.id), ...g.lists.map((l) => l.rows.map((x) => x.id)), g.planned.map((x) => x.activity.id)]
+  const list = (a: Activity[], b: Block[] = [], now = 600, first: string[] = []) => {
+    const g = todoGroups(a, tabs, b, '2027-01-05', now, new Set(first))
+    return [...g.lists.map((l) => l.rows.map((x) => x.id)), g.planned.map((x) => x.activity.id)]
   }
   const routine = { kind: 'routine', tabId: 'r' } as const
   it('puts what is due first and leaves out what is finished or far off', () => {
     expect(list([
       act('someday'), act('friday', '2027-01-08'), act('late', '2027-01-02'), act('today', '2027-01-05'),
       act('march', '2027-03-01'), act('done', null, { doneAt: 1 }), act('gym', null, routine),
-    ])).toEqual([['late', 'today'], ['friday', 'someday'], ['gym'], []])
+    ])).toEqual([['late', 'today', 'friday', 'someday'], ['gym'], []])
   })
   it('moves a to-do to Planned once it has a time, and back if that passes', () => {
-    expect(list([act('form')], [block('form', 700)])).toEqual([[], ['form']])
-    expect(list([act('form')], [block('form', 500)])).toEqual([[], ['form'], []])
-    expect(list([act('form')], [block('form', 500, false, '2027-01-07')])).toEqual([[], ['form']])
+    expect(list([act('form')], [block('form', 700)])).toEqual([['form']])
+    expect(list([act('form')], [block('form', 500)])).toEqual([['form'], []])
+    expect(list([act('form')], [block('form', 500, false, '2027-01-07')])).toEqual([['form']])
+  })
+  it('puts what is starred first within its own type, whatever is due, and keeps it there with a time', () => {
+    const all = [act('late', '2027-01-02'), act('star'), act('march', '2027-03-01'), act('gym', null, routine), act('piano', null, routine)]
+    expect(list(all, [block('star', 700)], 600, ['star', 'march', 'piano'])).toEqual([['march', 'star', 'late'], ['piano', 'gym'], []])
   })
   it('keeps routines and projects on their lists, and routines never due', () => {
-    expect(list([act('gym', '2027-01-01', routine)], [block('gym', 700)])).toEqual([[], ['gym'], []])
-    expect(list([act('ads', null, { kind: 'project' })], [block('ads', 700)])).toEqual([[], ['ads'], []])
+    expect(list([act('gym', '2027-01-01', routine)], [block('gym', 700)])).toEqual([['gym'], []])
+    expect(list([act('ads', null, { kind: 'project' })], [block('ads', 700)])).toEqual([['ads'], []])
   })
 })
 
@@ -104,6 +112,20 @@ it('counts what a project has taken', () => {
   const b = (id: string, more = {}) => ({ ...base, id, activityId: 'p', lengthMin: 45, done: true, ...more }) as Block
   expect(sessionsOf({ id: 'p' } as Activity, [b('1'), b('2'), b('3', { done: false }), b('4', { deletedAt: 1 }), b('5', { activityId: 'q' })]))
     .toEqual({ count: 2, minutes: 90 })
+})
+
+it('puts the next task of a goal first once the goal is behind its week', () => {
+  const goal = { ...base, id: 'g', title: 'Thesis', status: 'active', weeklyTarget: 420, startDate: '2027-01-04' } as Campaign
+  const act = (id: string, dueDate: string | null) => ({ ...base, id, title: id, kind: 'task', dueDate, doneAt: null, campaignId: 'g' }) as Activity
+  const tasks = [act('later', null), act('soon', '2027-01-20')]
+  const on = (date: string, lengthMin: number, done: boolean) => ({ ...base, id: date, date, startMin: 600, lengthMin, activityId: 'soon', done }) as Block
+  const next = (date: string, blocks: Block[] = [], starred = false) => [...nextForGoals([goal], tasks, blocks, { date, minute: 540 }, () => starred)]
+  // Monday has nothing to make up yet. By Wednesday two hours should be done.
+  expect(next('2027-01-04')).toEqual([])
+  expect(next('2027-01-06')).toEqual([['soon', 'Thesis']])
+  expect(next('2027-01-06', [on('2027-01-05', 120, true)])).toEqual([])
+  expect(next('2027-01-06', [on('2027-01-08', 420, false)])).toEqual([])
+  expect(next('2027-01-06', [], true)).toEqual([])
 })
 
 it('flags a campaign after two full weeks under target, not before', () => {

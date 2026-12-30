@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { byDue, dueOf } from '../../shared/activities'
 import { resolveDay } from '../../shared/ordo'
-import type { Activity, Block, CalendarEvent, Campaign, Template } from '../../shared/records'
+import { type Activity, type Block, type CalendarEvent, type Campaign, isShown, type Template } from '../../shared/records'
 import { addDays, formatDate } from '../../shared/time'
 import { db } from '../data/db'
 import { loadPlan } from '../data/store'
@@ -22,9 +22,9 @@ const NONE: Day[] = []
 
 export function useDays(from: string, to: string): Day[] {
   return useLiveQuery(async () => {
-    const [rows, plan, campaigns, activities] = await Promise.all([
+    const [rows, plan, campaigns, activities, events] = await Promise.all([
       db.blocks.where('date').between(from, to, true, true).toArray(), loadPlan(),
-      db.campaigns.toArray(), db.activities.toArray(),
+      db.campaigns.toArray(), db.activities.toArray(), db.events.toArray(),
     ])
     const byDate = Map.groupBy(rows, (b) => b.date)
     const due = Map.groupBy(activities.filter((a) => a.deletedAt === null && a.doneAt === null), dueOf)
@@ -33,8 +33,8 @@ export function useDays(from: string, to: string): Day[] {
       days.push({
         date,
         ...resolveDay(date, byDate.get(date) ?? [], plan),
-        events: plan.events
-          .filter((e) => e.deletedAt === null && e.startDate <= date && date <= e.endDate)
+        events: events
+          .filter((e) => isShown(e) && e.startDate <= date && date <= e.endDate)
           .sort((a, b) => a.startDate.localeCompare(b.startDate)),
         campaigns: campaigns.filter((c) => c.deletedAt === null && c.status === 'active' && c.deadline === date),
         due: (due.get(date) ?? []).sort(byDue),
@@ -42,8 +42,6 @@ export function useDays(from: string, to: string): Day[] {
     return days
   }, [from, to]) ?? NONE
 }
-
-export const onHoliday = (d: Day) => d.events.some((e) => e.kind === 'holiday')
 
 /** A day in words, for screen readers and tooltips. */
 export const about = (d: Day) =>

@@ -2,13 +2,13 @@ import { weekday } from '../../shared/time'
 import { useApp } from '../ui/app'
 import type { Day } from './useDays'
 
-/** What a day holds besides its blocks: holidays, dates, goal deadlines and things due. */
+/** What a day holds besides its blocks: dates, goal deadlines and things due. */
 export function Marks({ day, most = 99, full }: { day: Day; most?: number; full?: boolean }) {
   const { open } = useApp()
   const openDay = () => open({ kind: 'day', date: day.date })
   const marks = [
     ...day.events.map((e) => {
-      // A long holiday is one band across the week, named once.
+      // Several days are one band across the week, named once.
       const named = full || e.startDate === day.date || weekday(day.date) === 0
       return (
         <button key={e.id} type="button" className="mark-event" data-kind={e.kind} data-more={e.endDate > day.date ? '' : undefined} data-from={e.startDate < day.date ? '' : undefined} title={e.title} aria-label={e.title} onClick={openDay}>

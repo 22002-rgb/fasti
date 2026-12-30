@@ -70,9 +70,6 @@ main.week {
 .shades i {
   border-left: 1px solid var(--stone);
 }
-.shades [data-holiday] {
-  background: #f1eee9;
-}
 [data-many] .hour {
   left: 52px;
 }
@@ -154,7 +151,7 @@ main.week {
   display: none;
 }
 
-/* Holidays, deadlines and things due */
+/* Dates, deadlines and things due */
 .marks {
   display: grid;
   gap: 2px;
@@ -302,9 +299,6 @@ main.week {
 .cell [data-kind='done'] {
   color: var(--quiet);
 }
-.cell[data-holiday] {
-  background: #f1eee9;
-}
 .cell[data-dim] > * {
   color: var(--quiet);
   font-weight: 400;
@@ -341,9 +335,6 @@ main.week {
   border-radius: 3px;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-}
-.mini [data-holiday] {
-  background: var(--stone);
 }
 .mini [data-busy] {
   text-decoration: underline;

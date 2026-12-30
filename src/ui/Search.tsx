@@ -2,9 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { parse } from '../../shared/parse'
 import { resolveDay } from '../../shared/ordo'
+import { isShown } from '../../shared/records'
 import { padOf } from '../../shared/activities'
 import { notesText } from '../../shared/notes'
-import { useBooks } from '../data/books'
+import { useBooks } from '../data/useBooks'
 import { addDays, dayLabel, formatTime } from '../../shared/time'
 import { useEditTask } from '../cards/ActivityCard'
 import { db } from '../data/db'
@@ -26,7 +27,7 @@ export function Search({ onClose }: { onClose: () => void }) {
   const savedGoals = useRows('campaigns')
   const activities = savedActivities ?? []
   const goals = savedGoals ?? []
-  const events = useRows('events') ?? []
+  const events = (useRows('events') ?? []).filter(isShown)
   const books = useBooks() ?? []
   const q = text.trim().toLowerCase()
   // Saved blocks, and repeated ones for the next fortnight, nearest to today first.

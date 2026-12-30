@@ -104,6 +104,17 @@
     text-underline-offset: 3px;
   }
 }
+.now-next .early {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--oxblood);
+}
+.now-next .early .icon {
+  width: 15px;
+  height: 15px;
+}
 .now-next a {
   margin-left: auto;
 }
@@ -227,11 +238,6 @@
   .shell a[aria-current] {
     background: rgb(31 29 27 / 0.07);
   }
-  .shell .add,
-  .shell .add .icon {
-    color: var(--oxblood);
-    font-weight: 600;
-  }
   .shell kbd {
     margin-left: auto;
     color: var(--quiet);
@@ -279,7 +285,7 @@
     background: var(--paper);
     border-top: 1px solid var(--stone);
   }
-  .shell :is(.brand, kbd, .add span) {
+  .shell :is(.brand, kbd) {
     display: none;
   }
   .places {
@@ -295,35 +301,6 @@
   }
   .shell [aria-current] {
     color: var(--ink);
-  }
-  .shell .add {
-    flex: none;
-    justify-content: center;
-    width: 42px;
-    height: 42px;
-    background: var(--oxblood);
-    border-radius: 50%;
-  }
-  .shell .add .icon {
-    color: #fff;
-  }
-  .float-add {
-    position: fixed;
-    right: 1rem;
-    bottom: calc(1rem + env(safe-area-inset-bottom));
-    z-index: 25;
-    display: grid;
-    place-items: center;
-    width: 56px;
-    height: 56px;
-    color: #fff;
-    background: var(--oxblood);
-    border-radius: 50%;
-    box-shadow: 0 4px 16px rgb(31 29 27 / 0.28);
-  }
-  .float-add .icon {
-    width: 26px;
-    height: 26px;
   }
   .bar {
     padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.4rem;

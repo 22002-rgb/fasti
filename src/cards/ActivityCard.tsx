@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { dueOf, KINDS, padOf, savePad, sessionsOf, starFor, starSays } from '../../shared/activities'
-import { isStarred } from '../../shared/daily'
+import { dueOf, KINDS, padOf, savePad, sessionsOf, starFor, starSays, timesLabel } from '../../shared/activities'
+import { isStarred, timesOf } from '../../shared/daily'
 import type { Activity, Tables } from '../../shared/records'
 import { dayLabel, formatLength, SNAP } from '../../shared/time'
 import { renameActivity, setActivityDone } from '../data/blocks'
@@ -10,7 +10,7 @@ import { change } from '../data/store'
 import { useApp, useRows, useTabs } from '../ui/app'
 import { DeleteButton, Panel, SavedText, Segments, StarButton } from '../ui/fields'
 import { Icon } from '../ui/Icon'
-import { DayBox } from '../ui/typed'
+import { DayBox, NumberBox } from '../ui/typed'
 import { Notes } from '../ui/Notes'
 import { Rich } from '../ui/Rich'
 import { type ChangeSteps, Steps } from './Pad'
@@ -47,15 +47,16 @@ function useStar(a: Activity) {
   const daily = useDaily()
   const on = !!daily && isStarred(a, daily, now.date)
   const says = on
-    ? a.kind === 'routine' ? 'Must do every day' : `Must do ${a.star! <= now.date ? 'today' : dayLabel(a.star!, now.date)}`
-    : `Star it: must do ${starSays(a.kind, a.dueDate, now.date)}`
+    ? `Starred ${a.kind === 'routine' ? timesLabel(a.starTimes) : `for ${a.star! <= now.date ? 'today' : dayLabel(a.star!, now.date)}`}`
+    : `Star it for ${starSays(a.kind, a.dueDate, now.date)}`
   const toggle = () => void run(change(on ? `${a.title} no longer starred` : `Starred ${a.title}`, null, (tx) =>
     tx.patch('activities', a.id, { star: on ? null : starFor(a.kind, a.dueDate, now.date) })))
   return { on, says, toggle }
 }
-export function Star({ activity: a }: { activity: Activity }) {
+/** `goal` is one that puts it first today without a star of its own. */
+export function Star({ activity: a, goal }: { activity: Activity; goal?: string }) {
   const { on, says, toggle } = useStar(a)
-  return <StarButton title={a.title} on={on} says={says} onPress={toggle} />
+  return <StarButton title={a.title} on={on} lit={!!goal} says={goal ? `First today, as ${goal} is behind its weekly hours` : says} onPress={toggle} />
 }
 
 const SIGN = { task: 'check', routine: 'repeat', project: 'project' } as const
@@ -193,8 +194,15 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
         {a.kind !== 'routine' && (
           <div className="pair">
             <DayBox label="Due" value={a.dueDate} optional placeholder="No date" onChange={(dueDate) => save({ dueDate })} />
-            <DayBox label="Must do on" value={starred ? a.star! : null} optional placeholder="Not starred" onChange={(star) => save({ star: star && star < now.date ? now.date : star })} />
+            <DayBox label="Starred for" value={starred ? a.star! : null} optional placeholder="Not starred" onChange={(star) => save({ star: star && star < now.date ? now.date : star })} />
           </div>
+        )}
+        {a.kind === 'routine' && (
+          <NumberBox
+            label="Starred, days a week" hint="7 is every day" most={7} optional placeholder="Not starred" value={starred ? timesOf(a) : null}
+            // From today, so that days already gone are not judged by it.
+            onChange={(n) => save(n ? { star: now.date, starTimes: n < 7 ? n : null } : { star: null })}
+          />
         )}
         <Sessions activity={a} />
         <div className="card-foot">
@@ -217,6 +225,6 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
 export function newActivity(title: string, tab: Tables['tabs']): Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'> {
   return {
     title, tabId: tab.id, kind: tab.kind ?? 'task', defaultLength: SNAP, dueDate: null, campaignId: null,
-    notes: '', links: [], checklist: [], message: '', leftOff: '', source: 'user', doneAt: null, star: null,
+    notes: '', links: [], checklist: [], message: '', leftOff: '', source: 'user', doneAt: null, star: null, starTimes: null,
   }
 }

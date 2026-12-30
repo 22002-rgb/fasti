@@ -1,4 +1,4 @@
-import { type Moved, overlaps, type Slot } from '../../shared/layout'
+import { endOf, type Moved, overlaps, type Slot, snap } from '../../shared/layout'
 import { occurrenceId, originOf, seriesOf } from '../../shared/ordo'
 import type { Activity, Block, Cycle, CycleItem } from '../../shared/records'
 import { addDays, dayLabel, formatTime, SNAP } from '../../shared/time'
@@ -50,11 +50,24 @@ export const deleteBlock = (block: Block) =>
 
 /** Finishing a to-do's block finishes the to-do. For a routine or a project it is one session done. */
 export const setDone = (block: Block, done: boolean) =>
-  change(`${done ? 'Finished' : 'Reopened'} ${block.label}`, block.date, async (tx) => {
-    await patchBlock(tx, block, { done })
-    const activity = block.activityId ? await db.activities.get(block.activityId) : undefined
-    if (activity?.kind === 'task')
-      await tx.patch('activities', activity.id, { doneAt: done ? Date.now() : null })
+  change(`${done ? 'Finished' : 'Reopened'} ${block.label}`, block.date, (tx) => settle(tx, block, { done }))
+async function settle(tx: Tx, block: Block, fields: Partial<BlockFields> & { done: boolean }) {
+  await patchBlock(tx, block, fields)
+  const activity = block.activityId ? await db.activities.get(block.activityId) : undefined
+  if (activity?.kind === 'task')
+    await tx.patch('activities', activity.id, { doneAt: fields.done ? Date.now() : null })
+}
+
+/** When a block being worked on would end if it were finished now, or null if that saves nothing. */
+export const earlyEnd = (block: Block, minute: number): number | null => {
+  const end = Math.max(block.startMin + SNAP, snap(minute))
+  return !block.done && block.startMin <= minute && end < endOf(block) ? end : null
+}
+/** Ends a block now, and starts the next one straight after it, for as long as it was. */
+export const finishEarly = (block: Block, next: Block | undefined, end: number) =>
+  change(`Finished ${block.label}${next ? `, on to ${next.label}` : ''}`, block.date, async (tx) => {
+    await settle(tx, block, { done: true, lengthMin: end - block.startMin })
+    if (next) await patchBlock(tx, next, { startMin: end })
   })
 
 /** Everything lands at the shortest length, to be stretched while planning. */

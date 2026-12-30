@@ -72,7 +72,7 @@ function Notifications() {
   return (
     <section className="box" aria-label="Notifications">
       <h2>Notifications</h2>
-      <p>For what is left of your must dos, and for blocks with a reminder.</p>
+      <p>For what is left of the day, and for blocks with a reminder.</p>
       {state === 'none' && <p>This browser cannot receive them. On a phone, install Fasti to the home screen first.</p>}
       {state === 'blocked' && <p>They are blocked for this site. Allow them in the browser's site settings, then come back.</p>}
       {state === 'off' && <button type="button" className="primary" onClick={() => void attempt(allowPush)}>Allow on this device</button>}
@@ -93,7 +93,7 @@ function Notifications() {
           )}
         </>
       )}
-      <MaybeTimeBox label="Tell me what is left of the day at" placeholder="Never" value={daily} hint="such as 9pm. Nothing is sent once the day is won." onChange={(v) => void run(setDailyTime(v))} />
+      <MaybeTimeBox label="Tell me what is left of the day at" placeholder="Never" value={daily} hint="such as 9pm. Nothing is sent once nothing is left." onChange={(v) => void run(setDailyTime(v))} />
       <RemindBox label="Remind me before every block" value={usual} hint="such as 10m. Any block can have its own." onChange={(v) => void run(setUsualReminder(v !== null && v < 0 ? null : v))} />
     </section>
   )

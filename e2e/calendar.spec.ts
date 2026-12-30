@@ -13,7 +13,7 @@ const type = async (box: Locator, text: string) => {
   await box.press('Enter')
 }
 const add = async (page: Page, text: string) => {
-  await page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name: 'Add' }).click()
+  await page.keyboard.press('n')
   await page.getByLabel('What to add').fill(text)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Add' })).toBeHidden()
@@ -113,7 +113,7 @@ test('a block changes day from its card, sliding if the time is taken', async ({
   await expect(page.locator('.block')).toHaveCount(0)
 })
 
-test('holidays, deadlines and things due are shown together', async ({ page }) => {
+test('dates, deadlines and things due are shown together', async ({ page }) => {
   await add(page, 'Essay thu')
   await page.goto('/#goals/edit')
   await page.getByRole('textbox', { name: 'New goal' }).fill('Thesis')
@@ -121,7 +121,7 @@ test('holidays, deadlines and things due are shown together', async ({ page }) =
   await page.getByRole('button', { name: 'Set goal' }).click()
   await page.goto('/#calendar/month')
   await page.getByRole('button', { name: /^Thursday 4 March/ }).click()
-  await page.getByText('Mark a holiday or date').click()
+  await page.getByText('Mark a date').click()
   await page.getByLabel('Name').fill('Break')
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')

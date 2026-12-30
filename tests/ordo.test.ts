@@ -32,14 +32,6 @@ describe('a fortnightly lecture', () => {
     expect(await labels(A2)).toEqual(['Lecture@600'])
     expect(await labels('2027-07-06')).toEqual([])
   })
-  it('stays away in holidays, but a change to one date still wins', async () => {
-    const [b] = await blocksOn(A3)
-    await changeBlock(b, { startMin: 900 }, 'Moved')
-    await change('', null, (tx) =>
-      tx.add('events', { title: 'Break', kind: 'holiday', startDate: A2, endDate: A3 }))
-    expect(await labels(A2)).toEqual([])
-    expect(await labels(A3)).toEqual(['Lecture@900'])
-  })
   it('changes just one, and undo brings the usual plan back', async () => {
     const [b] = await blocksOn(A)
     const step = await changeBlock(b, { startMin: 900 }, 'Moved')

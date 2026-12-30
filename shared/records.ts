@@ -11,6 +11,7 @@ export interface Block extends Base {
   startMin: number
   lengthMin: number
   label: string
+  /** The task it is for, or "book|id" for a book. */
   activityId: string | null
   done: boolean
   /** Minutes before it starts to send a reminder. Null follows the usual setting, and -1 means never. */
@@ -47,8 +48,10 @@ export interface Activity extends Base {
   /** Where it came from, so smart notes can create items later. */
   source: string
   doneAt: number | null
-  /** The day it must be done, or for a routine the day from which it must be done daily. */
+  /** The day it must be done, or for a routine the day from which it is starred. */
   star?: string | null
+  /** How many days a week a starred routine is for. Every day unless it says. */
+  starTimes?: number | null
 }
 
 export interface Tab extends Base {
@@ -126,13 +129,16 @@ export interface Campaign extends Base {
   closedOn: string | null
 }
 
-export type EventKind = 'holiday' | 'semester' | 'deadline' | 'other'
+export type EventKind = 'semester' | 'deadline' | 'other'
 export interface CalendarEvent extends Base {
   title: string
   startDate: string
   endDate: string
   kind: EventKind
 }
+
+/** Holidays are no longer a part of Fasti. Any saved before then stay out of sight. */
+export const isShown = (e: CalendarEvent) => e.deletedAt === null && (e.kind as string) !== 'holiday'
 
 export interface Pref extends Base {
   value: unknown

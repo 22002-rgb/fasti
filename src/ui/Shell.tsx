@@ -8,23 +8,16 @@ const NAV: [Page, string, IconName][] = [
 ]
 const mac = /Mac/.test(navigator.platform)
 
-/** A sidebar on a computer, or a bar along the bottom of a narrow window. A phone has only Add. */
+/** A sidebar on a computer, or a bar along the bottom of a narrow window. A phone has neither. */
 export function Shell({ page }: { page: Page }) {
-  const { add, search, date, phone } = useApp()
-  const addHere = () => add(page === 'today' ? { date } : {})
-  if (phone)
-    return page === 'today'
-      ? <button type="button" className="float-add" aria-label="Add" onClick={addHere}><Icon name="add" /></button>
-      : null
+  const { search, phone } = useApp()
+  if (phone) return null
   const link = ([id, name, icon]: (typeof NAV)[number]) => (
     <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}><Icon name={icon} /><span>{name}</span></a>
   )
   return (
     <nav className="shell" aria-label="Screens">
       <a className="brand" href="#today">Fasti</a>
-      <button type="button" className="add" aria-label="Add" title="Add (N)" onClick={addHere}>
-        <Icon name="add" /><span>Add</span><kbd>N</kbd>
-      </button>
       <button type="button" className="wide-only" title={`Search (${mac ? '⌘' : 'Ctrl '}K)`} onClick={search}>
         <Icon name="search" /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>

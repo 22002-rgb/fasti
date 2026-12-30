@@ -55,7 +55,7 @@ export const usePhone = () => useMedia(PHONE)
 export type CardRef =
   | { kind: 'block'; id: string; date: string }
   | { kind: 'activity'; id: string }
-  | { kind: 'must' | 'day'; date: string }
+  | { kind: 'sheet' | 'day'; date: string }
   | { kind: 'lists' }
 
 /** What quick add starts with. A slot opens it beside that time instead of centred. */
