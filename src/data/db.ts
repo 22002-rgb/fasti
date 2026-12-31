@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { guessKind } from '../../shared/activities'
+import { guessKind, newActivity } from '../../shared/activities'
 import { type DayRule, RULE } from '../../shared/daytypes'
 import { cycleWeek, isPattern } from '../../shared/ordo'
 import { type Kind, TABLES, type TableName, type Tables, type Tab } from '../../shared/records'
@@ -94,6 +94,30 @@ export async function alignPatterns() {
   }
 }
 
+/**
+ * Makes a task of every step on an open checklist, inside the task it was on. Their ids come from
+ * the step, so every device makes the same ones.
+ */
+export async function alignSteps() {
+  const old = await db.activities.filter((a) => a.deletedAt === null && a.doneAt === null && !!a.checklist?.length).toArray()
+  if (!old.length) return
+  const tabs = (await db.tabs.toArray()).filter((t) => t.deletedAt === null).sort((a, b) => a.order - b.order)
+  for (const a of old) {
+    const own = tabs.find((t) => t.id === a.tabId)
+    const tab = own?.kind === 'project' ? tabs.find((t) => t.kind === 'task') ?? own : own
+    if (!tab) continue
+    const ids: string[] = []
+    for (const s of a.checklist!) {
+      const id = `${a.id}-${s.id}`
+      ids.push(id)
+      // Ticked at a time long gone, so that it does not count as done this week.
+      const doneAt = s.done && tab.kind === 'task' ? 1 : null
+      if (!(await db.activities.get(id))) await db.activities.put({ ...newActivity(s.text, tab), id, doneAt, updatedAt: a.updatedAt, deletedAt: null, dirty: 1 })
+    }
+    await db.activities.put({ ...a, checklist: [], parts: [...new Set([...(a.parts ?? []), ...ids])], updatedAt: a.updatedAt + 1, dirty: 1 })
+  }
+}
+
 // updatedAt 1 means a renamed list from another device always wins over this default.
 db.on('ready', () =>
   db.transaction('rw', [db.tabs, db.activities, db.vows, db.checkins, db.cycles, db.prefs], async () => {
@@ -104,5 +128,6 @@ db.on('ready', () =>
     await alignKinds()
     await alignVows()
     await alignPatterns()
+    await alignSteps()
   }),
 )

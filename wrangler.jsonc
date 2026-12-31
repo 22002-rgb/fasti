@@ -6,7 +6,8 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // A missing file is an error. Sending the page in its place would let an update save the page as code.
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*"]
   },
   // One private SQLite database. Cloudflare creates it on the first deploy.

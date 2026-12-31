@@ -26,7 +26,6 @@ describe('typed boxes', () => {
     expect(all(day, ['fri', 'tomorrow', '12 march', 'Fri 5 Mar', '3/2', '1 jan 2028'])).toEqual(
       ['2027-01-01', '2026-12-30', '2027-03-12', '2027-03-05', '2027-02-03', '2028-01-01'])
     expect(all(day, ['', 'essay fri', 'someday'])).toEqual(Array(3).fill(undefined))
-    expect(readDay('14 dec', '2026-12-29', true)).toBe('2026-12-14')
   })
   it('read several days at once', () => {
     // 1 January 2027 is a Friday.
@@ -50,7 +49,7 @@ describe('typed boxes', () => {
   })
   it('read back what they show', () => {
     for (const m of [0, 10, 90, 1440, -1]) expect(readRemind(remindLabel(m))).toBe(m)
-    for (const d of ['2026-12-28', '2026-12-29', '2026-12-30', '2027-03-05', '2028-02-29']) expect(readDay(dayLabel(d, '2026-12-29'), '2026-12-29', true)).toBe(d)
+    for (const d of ['2026-12-29', '2026-12-30', '2027-03-05', '2028-02-29']) expect(readDay(dayLabel(d, '2026-12-29'), '2026-12-29')).toBe(d)
     for (let m = 300; m < 1740; m += 15) expect(readTime(formatTime(m))).toBe(m)
     for (let m = 15; m < 1440; m += 15) expect(readLength(formatLength(m))).toBe(m)
   })

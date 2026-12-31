@@ -11,14 +11,19 @@ export interface Block extends Base {
   startMin: number
   lengthMin: number
   label: string
-  /** The task it is for, or "book|id" for a book. */
+  /** The task it is for. */
   activityId: string | null
   done: boolean
   /** Minutes before it starts to send a reminder. Null follows the usual setting, and -1 means never. */
   remind?: number | null
+  /** What is inside it, when it is a group. Read it through `withParts`, which fits it to the length. */
+  parts?: Part[]
   /** Undone before it counted, so a repeated block shows its usual plan again. */
   void?: boolean
 }
+
+/** One task inside a block, and its share of the time. */
+export interface Part { id: string; label: string; min: number; done: boolean }
 
 export interface Link { id: string; label: string; url: string }
 export interface Check { id: string; text: string; done: boolean }
@@ -40,7 +45,10 @@ export interface Activity extends Base {
   dueDate: string | null
   campaignId: string | null
   notes: string
-  checklist: Check[]
+  /** The tasks inside this one, by id and in order. */
+  parts?: string[]
+  /** From before tasks could hold others. `alignSteps` makes a task of each. */
+  checklist?: Check[]
   /** From before notes were one page. `padOf` folds these into the notes. */
   links: Link[]
   message: string
@@ -88,6 +96,7 @@ export interface PlanItem {
   label: string
   activityId: string | null
   remind?: number | null
+  parts?: Part[]
 }
 export interface CycleItem extends PlanItem {
   week: number

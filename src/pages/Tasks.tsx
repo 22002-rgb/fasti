@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { byDue, dueOf, KINDS, starredFirst, timesLabel } from '../../shared/activities'
 import type { Activity, Tab } from '../../shared/records'
 import { addDays, dayLabel } from '../../shared/time'
-import { isStarred, runOf } from '../../shared/daily'
+import { isStarred, runOf, type Star as Starred } from '../../shared/daily'
+import { byId, insideAny, membersOf } from '../../shared/groups'
 import { Lead, Star, useSaveActivity } from '../cards/ActivityCard'
 import { renameActivity } from '../data/blocks'
 import { change } from '../data/store'
-import { type Shown, useDaily, useStars } from '../today/useDaily'
+import { useDaily, useStars } from '../today/useDaily'
 import { useApp, useRows, useTabs } from '../ui/app'
 import { AddLine, SavedText } from '../ui/fields'
 import { Icon } from '../ui/Icon'
@@ -14,26 +15,26 @@ import { Bar } from '../ui/Shell'
 import { DayBox } from '../ui/typed'
 
 /** Tick, rename and date a task without opening it. */
-function Row({ activity: a, list, star }: { activity: Activity; list?: string; star?: Shown | null }) {
+function Row({ activity: a, list, star, inside }: { activity: Activity; list?: string; star?: Starred | null; inside?: boolean }) {
   const { now, open, run } = useApp()
   const save = useSaveActivity(a)
   const goal = useRows('campaigns')?.find((c) => c.id === a.campaignId)
   const done = a.doneAt !== null
   const due = dueOf(a)
   return (
-    <li className="task" data-quiet={done ? '' : undefined}>
+    <li className="task" data-quiet={done ? '' : undefined} data-inside={inside ? '' : undefined}>
       <Lead activity={a} />
       <SavedText label={`Rename ${a.title}`} hideLabel required value={a.title} onSave={(title) => void run(renameActivity(a, title))} />
       <small className="wide-only">{[
-        star?.week && timesLabel(a.starTimes), a.checklist.length && `${a.checklist.filter((s) => s.done).length}/${a.checklist.length}`, goal?.title, list,
+        star?.week && timesLabel(a.starTimes), goal?.title, list,
       ].filter(Boolean).join(' · ')}</small>
       {!done && a.kind !== 'routine' && (
         <div className="due-box" data-late={due !== null && due <= now.date ? '' : undefined}>
           <DayBox label={`Due date of ${a.title}`} hideLabel optional placeholder="No date" value={due} onChange={(dueDate) => save({ dueDate })} />
         </div>
       )}
-      {!done && <Star activity={a} goal={star?.goal} />}
-      <button type="button" className="icon-button" aria-label={`Open ${a.title}`} title="Notes, steps and goal" onClick={() => open({ kind: 'activity', id: a.id })}><Icon name="edit" /></button>
+      {!done && <Star activity={a} />}
+      <button type="button" className="icon-button" aria-label={`Open ${a.title}`} title="Notes, tasks inside and goal" onClick={() => open({ kind: 'activity', id: a.id })}><Icon name="edit" /></button>
     </li>
   )
 }
@@ -76,6 +77,8 @@ export function Tasks({ view }: { view: string }) {
   const stars = useStars()
   if (!tabs || !all || !stars) return null
   const live = all.filter((a) => a.doneAt === null)
+  const tasks = byId(all)
+  const inside = insideAny(live)
   const starOf = (a: Activity) => stars.on(a, now.date)
   const first = new Set(live.filter((a) => isStarred(a, stars.daily, now.date) || starOf(a)).map((a) => a.id))
   const nameOf = (a: Activity) => tabs.find((t) => t.id === a.tabId)?.name
@@ -101,7 +104,7 @@ export function Tasks({ view }: { view: string }) {
     }
     const chosen = tabs.filter((t) => t.id === view)
     return (chosen.length ? chosen : tabs)
-      .map((tab) => ({ name: tab.name, tab, rows: live.filter((a) => a.tabId === tab.id).sort(starredFirst(first)) }))
+      .map((tab) => ({ name: tab.name, tab, rows: live.filter((a) => a.tabId === tab.id && !inside.has(a.id)).sort(starredFirst(first)) }))
   })()
 
   const empty: ReactNode = view === 'done' ? 'Finished tasks gather here.' : 'Nothing has a date.'
@@ -123,7 +126,13 @@ export function Tasks({ view }: { view: string }) {
               {g.tab && <small>{KINDS.find((k) => k.value === g.tab!.kind)?.about}</small>}
             </h2>
             <ul>
-              {g.rows.map((a) => <Row key={a.id} activity={a} list={g.tab ? undefined : nameOf(a)} star={starOf(a)} />)}
+              {g.rows.map((a) => (
+                <Fragment key={a.id}>
+                  <Row activity={a} list={g.tab ? undefined : nameOf(a)} star={starOf(a)} />
+                  {/* What is inside a task is listed under it. */}
+                  {g.tab && membersOf(a, tasks).filter((m) => m.doneAt === null).map((m) => <Row key={m.id} activity={m} star={starOf(m)} inside />)}
+                </Fragment>
+              ))}
               {g.tab && (
                 <li><button type="button" className="add-row" aria-label={`Add to ${g.name}`} onClick={() => add({ tabId: g.tab!.id })}><Icon name="add" />Add</button></li>
               )}

@@ -130,9 +130,15 @@ test('going back within one drag puts the neighbour back too', async ({ page }) 
   await expect(body(page, 'Work')).toHaveAccessibleName(/12pm to 1pm/)
 })
 
-test('times are typed, and a neighbour gives way', async ({ page }) => {
+test('in a repeat times are typed, and a neighbour gives way', async ({ page }) => {
+  test.skip(test.info().project.name !== 'computer')
   await add(page, 'Piano', '11am', '1h')
   await add(page, 'Work', '12pm', '1h')
+  await page.getByRole('button', { name: 'Repeats', exact: true }).click()
+  await type(page.locator('.panel').getByLabel('Save this day as a repeat'), 'Usual')
+  await page.keyboard.press('Escape')
+  await page.goto('/#days')
+  await page.getByRole('link', { name: /Usual/ }).first().click()
   await body(page, 'Piano').click()
   const panel = page.locator('.panel')
   await type(panel.getByLabel('Length'), '1h30')

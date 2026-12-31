@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -12,6 +14,11 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         importScripts: ['push.js'],
+        // Each file must be exactly the one built. If any is not, such as while a new version is still
+        // spreading, the update is dropped, the old version stays whole, and it is tried again later.
+        manifestTransforms: [(entries) => ({
+          manifest: entries.map((e) => ({ ...e, integrity: `sha256-${createHash('sha256').update(readFileSync(`dist/${e.url}`)).digest('base64')}` })),
+        })],
         // Without these a new version waits until every copy of the app is fully closed.
         skipWaiting: true,
         clientsClaim: true,

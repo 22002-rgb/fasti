@@ -190,7 +190,7 @@ export function readTime(text: string): number | undefined {
 }
 
 /** A typed length: 1h 30m, 1:30, 1.5h, 90, or 2, where a small bare number means hours. */
-export function readLength(text: string, most = DAY_END - DAY_START, step = SNAP): number | undefined {
+export function readLength(text: string): number | undefined {
   const t = text.trim().toLowerCase().replace(/\s+/g, '')
   const m = /^(?:(\d+(?:[.,]\d+)?)h(?:rs?|ours?)?)?(?:(\d+)(?:m(?:ins?|inutes?)?)?)?$/.exec(t)
   const clock = /^(\d{1,2}):([0-5]\d)$/.exec(t)
@@ -199,16 +199,15 @@ export function readLength(text: string, most = DAY_END - DAY_START, step = SNAP
   else if (!m || !t) return undefined
   else if (m[1]) minutes = Number(m[1].replace(',', '.')) * 60 + Number(m[2] ?? 0)
   else minutes = /m/.test(t) || Number(m[2]) >= 10 ? Number(m[2]) : Number(m[2]) * 60
-  return minutes > 0 && minutes <= most ? Math.max(step, Math.round(minutes / step) * step) : undefined
+  return minutes > 0 && minutes <= DAY_END - DAY_START ? Math.max(SNAP, Math.round(minutes / SNAP) * SNAP) : undefined
 }
 
-/** A typed day: fri, tomorrow, 12 march. `near` lets a day without a year be one just gone. */
-export function readDay(text: string, today: string, near = false): string | undefined {
+/** A typed day: fri, tomorrow, 12 march. */
+export function readDay(text: string, today: string): string | undefined {
   // "Fri 5 Mar", as days are shown, is known by its date alone.
   const { date, title } = parse(text.trim().replace(new RegExp(`^(?:${DAY}),?\\s+(?=\\d)`, 'i'), ''), { today, tabs: [] })
   if (!date || title) return undefined
-  const lastYear = `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`
-  return near && !/\d{4}/.test(text) && date > addDays(today, 183) ? lastYear : date
+  return date
 }
 
 /** A typed reminder: 10, 10m, 1h, 1 day, or 0 for the start. Words such as "none" give -1, for never. */

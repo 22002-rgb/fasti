@@ -89,10 +89,10 @@ test('routines and projects stay on their lists when planned', async ({ page }) 
   await expect(page.locator('.panel')).toContainText('1 session so far, 15m')
 })
 
-test('a type of day is laid out once, set to come round, and changed for one day alone', async ({ page }) => {
+test('a repeat is laid out once, set to come round, and changed for one day alone', async ({ page }) => {
   await add(page, 'Piano #routines')
-  await go(page, 'Day types')
-  await type(page.getByLabel('New type'), 'Uni day')
+  await go(page, 'Repeats')
+  await type(page.getByLabel('New repeat'), 'Uni day')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Uni day')
   // A routine is dragged in, and anything else is typed on empty time.
   const from = (await page.getByRole('region', { name: 'Routines' }).getByRole('button', { name: /^Piano/ }).boundingBox())!
@@ -129,10 +129,15 @@ test('a type of day is laid out once, set to come round, and changed for one day
 
   // One day differs without touching the rest.
   await page.goto('/#today/2027-03-16')
+  await block(page, 'Lecture').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const lecture = (await block(page, 'Lecture').boundingBox())!
+  await page.mouse.move(lecture.x + 60, lecture.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(lecture.x + 60, lecture.y + 10 - 8 * 22, { steps: 8 })
+  await page.mouse.up()
   await block(page, 'Lecture').click()
-  await type(page.locator('.panel').getByLabel('Starts'), '5pm')
   await expect(page.locator('.panel')).toContainText('A change here is for this day only')
-  await expect(block(page, 'Lecture')).toHaveAccessibleName(/5pm to 7pm/)
+  await expect(block(page, 'Lecture')).toHaveAccessibleName(/12pm to 2pm/)
   await page.goto('/#today/2027-03-30')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tuesday 30 March')
   await expect(block(page, 'Lecture')).toHaveAccessibleName(/2pm to 4pm/)
@@ -163,10 +168,6 @@ test('habits take one tick a day, and starred tasks come first within their type
   // Done for the day, a routine gives up its place at the top.
   for (const name of ['Piano', 'Essay']) await list(page).getByRole('checkbox', { name: `${name} done` }).click()
   await expect(list(page).getByRole('region', { name: 'Routines' }).locator('.todo-body > span')).toHaveText(['Drums', 'Piano'])
-  await go(page, 'Review')
-  const year = page.getByRole('region', { name: 'Days won in 2027' })
-  await expect(year).toContainText('1 day won')
-  await expect(year.locator('.tiles [data-share=won]')).toHaveAttribute('title', 'Tuesday 2 March: won')
   await page.clock.setSystemTime(new Date('2027-03-03T09:20:00+01:00'))
   await go(page, 'Today')
   await page.reload()
@@ -174,38 +175,23 @@ test('habits take one tick a day, and starred tasks come first within their type
   await expect(list(page).getByRole('region', { name: 'Routines' }).locator('.todo-body > span').first()).toHaveText('Piano')
 })
 
-test('one press gives everything starred a time, and one undo takes it back', async ({ page }) => {
-  await add(page, 'Work 10am 2h')
-  await add(page, 'Shop')
-  await page.keyboard.press('n')
-  await page.getByLabel('What to add').fill('Essay')
-  await page.getByRole('button', { name: 'Star it for today' }).click()
-  await enter(page)
+test('a routine is starred for some days a week', async ({ page }) => {
   await page.keyboard.press('n')
   await page.getByLabel('What to add').fill('Gym #routines')
   await page.getByRole('button', { name: 'Star it for every day' }).click()
   await type(page.getByLabel('Days a week'), '3')
   const gym = list(page).locator('.todo', { hasText: 'Gym' })
   await expect(gym).toContainText('0 of 3')
-  await expect(gym).toContainText('No time')
-  await page.getByRole('button', { name: 'Place 2' }).click()
-  await expect(page.locator('.block .label')).toHaveText(['Essay', 'Gym', 'Work'])
-  await expect(block(page, 'Essay')).toHaveAccessibleName(/9:30am to 9:45am/)
-  await expect(page.locator('.place')).toHaveCount(0)
-  await undo(page)
-  await expect(page.locator('.block')).toHaveCount(1)
-  // The week spreads three days of it over what is left.
-  await go(page, 'Calendar')
-  await expect(gym).toContainText('3 days to place')
-  await page.getByRole('button', { name: 'Place 4' }).click()
-  await expect(page.locator('.block .label', { hasText: 'Gym' })).toHaveCount(3)
-  await page.locator('.body', { hasText: 'Gym' }).first().click()
+  await expect(page.getByText(/No time|to place/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Place/ })).toHaveCount(0)
+  await gym.locator('.todo-body').click()
   await page.locator('.panel').getByRole('button', { name: 'Edit in Tasks' }).click()
   await expect(page.locator('.panel').getByLabel('Starred, days a week')).toHaveValue('3')
   await type(page.locator('.panel').getByLabel('Starred, days a week'), '7')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await go(page, 'Today')
+  await expect(gym).toBeVisible()
   await expect(gym).not.toContainText('of 3')
 })
 
@@ -224,29 +210,6 @@ test('finishing early ends a block now and brings the next one forward', async (
   await block(page, 'Work').click()
   await page.locator('.panel').getByRole('button', { name: 'Finish early' }).click()
   await expect(block(page, 'Gym')).toHaveAccessibleName(/9:15am to 10:15am/)
-})
-
-test('a goal behind its week puts its next task first', async ({ page }) => {
-  await page.goto('/#goals/edit')
-  await page.getByRole('textbox', { name: 'New goal' }).fill('Thesis')
-  await page.getByLabel('Weekly target').fill('7h')
-  await page.getByRole('button', { name: 'Set goal' }).click()
-  await go(page, 'Today')
-  for (const t of ['Bins thu', 'Chapter two']) {
-    await page.keyboard.press('n')
-    await page.getByLabel('What to add').fill(t)
-    if (t.startsWith('Chapter')) await page.getByRole('region', { name: 'Add' }).getByRole('button', { name: 'Thesis' }).click()
-    await enter(page)
-  }
-  const names = list(page).getByRole('region', { name: 'To-do' }).locator('.todo-body > span')
-  // Set today, so there is nothing to have fallen behind on.
-  await expect(names).toHaveText(['Bins', 'Chapter two'])
-  await page.clock.setSystemTime(new Date('2027-03-03T09:20:00+01:00'))
-  await page.reload()
-  await expect(names).toHaveText(['Chapter two', 'Bins'])
-  await expect(list(page)).toContainText('for Thesis')
-  await add(page, 'Chapter two 11am 8h')
-  await expect(names).toHaveText(['Bins'])
 })
 
 test('a starred task is dragged onto the day and keeps its place', async ({ page }) => {
@@ -285,7 +248,7 @@ test('what Add understood can be typed over', async ({ page }) => {
   await expect(page.locator('.notice')).toContainText('Added tea')
 })
 
-test('notes, steps and a goal are set while adding a task, and routines have no date', async ({ page }) => {
+test('notes, tasks inside and a goal are set while adding a task, and routines have no date', async ({ page }) => {
   await page.goto('/#goals/edit')
   await page.getByRole('textbox', { name: 'New goal' }).fill('Piano piece')
   await page.getByRole('button', { name: 'Set goal' }).click()
@@ -302,13 +265,14 @@ test('notes, steps and a goal are set while adding a task, and routines have no 
   await page.keyboard.press('Enter')
   await page.keyboard.type('hands together')
   await expect(page1.locator('ul li')).toHaveCount(2)
-  await type(form.getByLabel('Add a step'), 'C major')
-  await type(form.getByLabel('Add a step'), 'A minor')
+  await type(form.getByLabel('Put a task inside'), 'C major')
+  await type(form.getByLabel('Put a task inside'), 'A minor')
   await form.getByRole('button', { name: 'Piano piece' }).click()
   await form.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(form).toBeHidden()
   await expect(page.getByLabel('Due date of Scales')).toHaveCount(0)
-  await expect(page.locator('.task')).toContainText('0/2 · Piano piece')
+  await expect(page.locator('.task').first()).toContainText('Piano piece')
+  await expect(page.locator('.task[data-inside] > input')).toHaveCount(2)
 
   await page.getByRole('button', { name: 'Open Scales' }).click()
   const panel = page.locator('.panel')
@@ -319,30 +283,92 @@ test('notes, steps and a goal are set while adding a task, and routines have no 
   await notes.getByText('Slowly').click()
   await panel.getByRole('button', { name: 'Heading' }).click()
   await expect(notes.locator('h3')).toContainText('Slowly')
-  await panel.getByRole('checkbox', { name: 'C major done' }).click()
-  await expect(panel.getByRole('checkbox', { name: 'C major done' })).toBeChecked()
-  // Quick typing keeps every step.
-  await panel.getByLabel('Add a step').fill('One')
+  // Quick typing keeps every one.
+  await panel.getByLabel('Put a task inside').fill('One')
   await page.keyboard.press('Enter')
   await page.keyboard.type('Two')
   await page.keyboard.press('Enter')
-  await expect(panel.locator('.steps li')).toHaveCount(5)
-  await type(panel.getByLabel('Step: One'), '')
-  await expect(panel.locator('.steps li')).toHaveCount(4)
+  const held = panel.getByRole('group', { name: 'Tasks inside', exact: true }).locator('li')
+  await expect(held).toHaveText(['C major', 'A minor', 'One', 'Two'])
+  await panel.getByRole('button', { name: 'Take out One' }).click()
+  await panel.getByRole('button', { name: 'Move Two up' }).click()
+  await expect(held).toHaveText(['C major', 'Two', 'A minor'])
   await panel.getByRole('button', { name: 'Close' }).click()
-  await expect(page.locator('.task')).toContainText('1/3 · Piano piece')
+  await expect(page.locator('.task[data-inside] > input')).toHaveCount(3)
 
-  // Away from Tasks it can be read and ticked, and changed only by going there.
+  // Away from Tasks it can be read, and changed only by going there.
   await go(page, 'Today')
   await list(page).locator('.todo-body', { hasText: 'Scales' }).click()
   await expect(panel.locator('h4')).toContainText('Slowly')
   await expect(panel.locator('.rich ul li')).toHaveCount(2)
   await expect(panel.getByRole('textbox')).toHaveCount(0)
-  await panel.getByRole('checkbox', { name: 'A minor' }).click()
-  await expect(panel.getByRole('checkbox', { name: 'A minor' })).toBeChecked()
+  await expect(panel.getByRole('list', { name: 'Tasks inside' }).getByRole('listitem')).toHaveText(['C major', 'Two', 'A minor'])
   await panel.getByRole('button', { name: 'Edit in Tasks' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tasks')
-  await expect(panel.getByRole('checkbox', { name: 'A minor done' })).toBeChecked()
+  await expect(held).toHaveCount(3)
+})
+
+test('tasks are grouped, dragged on as one block, and rearranged inside it', async ({ page }) => {
+  for (const t of ['Stretching', 'Breakfast', 'Sun gazing']) await add(page, `${t} #routines`)
+  await page.goto('/#tasks')
+  await page.getByRole('button', { name: 'Add to Routines' }).click()
+  const form = page.getByRole('region', { name: 'Add' })
+  await form.getByLabel('What to add').fill('Morning routine')
+  // Picked from what is there, or typed.
+  await form.getByLabel('Put a task inside').click()
+  await form.getByRole('group', { name: 'Tasks to put inside' }).getByRole('button', { name: 'Stretching' }).click()
+  await type(form.getByLabel('Put a task inside'), 'breakfast')
+  await type(form.getByLabel('Put a task inside'), 'Sun gazing')
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(form).toBeHidden()
+  await expect(page.locator('.task > input')).toHaveCount(4)
+  await go(page, 'Today')
+  await expect(list(page).locator('.todo')).toHaveCount(1)
+  await expect(list(page).locator('.todo')).toContainText('3 tasks')
+  await plan(page, 'Morning routine')
+  const parts = page.locator('.inside .part')
+  await expect(parts).toHaveText(['Stretching15m', 'Breakfast15m', 'Sun gazing15m'])
+  await expect(page.locator('.body')).toContainText('45m')
+
+  // An edge stretches all of it.
+  const edge = (await page.locator('.handle.end').boundingBox())!
+  await page.mouse.move(edge.x + 60, edge.y + 2)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + 60, edge.y + 2 + 3 * 22, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.locator('.body')).toContainText('1h 30m')
+  await expect(parts).toHaveText(['Stretching30m', 'Breakfast30m', 'Sun gazing30m'])
+
+  // Moved about inside, and one given more time by the line under it. The whole stays as long.
+  const at = (await parts.nth(2).boundingBox())!
+  await page.mouse.move(at.x + 40, at.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 40, at.y - 75, { steps: 8 })
+  await expect(parts).toHaveText(['Sun gazing30m', 'Stretching30m', 'Breakfast30m'])
+  await page.mouse.up()
+  const line = (await page.locator('.divider').first().boundingBox())!
+  await page.mouse.move(line.x + 40, line.y + 3)
+  await page.mouse.down()
+  await page.mouse.move(line.x + 40, line.y + 3 + 22, { steps: 6 })
+  await page.mouse.up()
+  await expect(parts).toHaveText(['Sun gazing45m', 'Stretching15m', 'Breakfast30m'])
+  await expect(page.locator('.body')).toContainText('1h 30m')
+  await expect(page.locator('.panel')).toHaveCount(0)
+  await undo(page)
+  await undo(page)
+  await expect(parts).toHaveText(['Stretching30m', 'Breakfast30m', 'Sun gazing30m'])
+
+  // Each is ticked by itself, and the last one finishes the block.
+  const inside = page.locator('.inside')
+  await inside.getByRole('checkbox', { name: 'Stretching done' }).click()
+  await expect(page.locator('.block')).not.toHaveAttribute('data-done', '')
+  await parts.nth(1).click()
+  await page.locator('.panel').getByRole('checkbox', { name: 'Breakfast done' }).click()
+  await page.keyboard.press('Escape')
+  await inside.getByRole('checkbox', { name: 'Sun gazing done' }).click()
+  await expect(page.locator('.block')).toHaveAttribute('data-done', '')
+  await page.reload()
+  await expect(parts).toHaveCount(3)
 })
 
 test('open time offers what is already on a list', async ({ page }) => {
@@ -408,7 +434,7 @@ test('tasks are renamed, dated, finished and brought back in place', async ({ pa
 
 test('there is a list for each type, changed only in Tasks', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Screens' }).getByRole('link'))
-    .toHaveText(['Fasti', 'Today', 'Calendar', 'Tasks', 'Reading', 'Goals', 'Day types', 'Review', 'Settings'])
+    .toHaveText(['Fasti', 'Today', 'Calendar', 'Tasks', 'Goals', 'Repeats', 'Review', 'Settings'])
   await expect(page.getByRole('button', { name: 'Edit lists' })).toHaveCount(0)
   await go(page, 'Tasks')
   const views = page.getByRole('navigation', { name: 'Task views' })
@@ -423,12 +449,12 @@ test('there is a list for each type, changed only in Tasks', async ({ page }) =>
   await expect(page.getByRole('region', { name: 'Errands' })).toContainText('Stays for next time')
 })
 
-test('a day is saved as a type, and days are set by typing', async ({ page }) => {
+test('a day is saved as a repeat, and days are set by typing', async ({ page }) => {
   await add(page, 'Walk 10am 1h')
-  await page.getByRole('button', { name: 'Day type' }).click()
-  await type(page.locator('.panel').getByLabel('Save this day as a type'), 'Rest day')
+  await page.getByRole('button', { name: 'Repeats', exact: true }).click()
+  await type(page.locator('.panel').getByLabel('Save this day as a repeat'), 'Rest day')
   await page.keyboard.press('Escape')
-  await go(page, 'Day types')
+  await go(page, 'Repeats')
   const paint = page.getByRole('form', { name: 'Set days' })
   await type(paint.getByLabel('Days'), 'next 13 days')
   await expect(page.locator('.pick [aria-pressed=true]')).toHaveCount(13)
@@ -447,11 +473,11 @@ test('a day is saved as a type, and days are set by typing', async ({ page }) =>
   await page.goto('/#today/2027-03-06')
   await expect(block(page, 'Walk')).toBeVisible()
   await page.getByRole('button', { name: 'Rest day' }).click()
-  await page.getByRole('group', { name: 'Type of day' }).getByRole('button', { name: 'Plain' }).click()
+  await page.getByRole('group', { name: 'Repeat' }).getByRole('button', { name: 'Plain' }).click()
   await expect(page.locator('.block')).toHaveCount(0)
   await undo(page)
   await expect(block(page, 'Walk')).toBeVisible()
-  await go(page, 'Day types')
+  await go(page, 'Repeats')
   await rule.getByRole('button', { name: /^Stop/ }).click()
   await expect(rule).toBeHidden()
   await undo(page)
@@ -459,8 +485,8 @@ test('a day is saved as a type, and days are set by typing', async ({ page }) =>
 })
 
 test('days come round monthly, or by any rhythm typed', async ({ page }) => {
-  await go(page, 'Day types')
-  await type(page.getByLabel('New type'), 'Admin')
+  await go(page, 'Repeats')
+  await type(page.getByLabel('New repeat'), 'Admin')
   await page.getByRole('link', { name: 'Done' }).click()
   const paint = page.getByRole('form', { name: 'Set days' })
   await page.getByRole('button', { name: 'Tuesday 9 March', exact: true }).click()
@@ -475,76 +501,22 @@ test('days come round monthly, or by any rhythm typed', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Monday 29 March, Admin' })).toBeVisible()
 })
 
-test('a list of books is sorted, started and kept to a date', async ({ page }) => {
-  await go(page, 'Reading')
-  const next = page.getByRole('region', { name: 'Up next' })
-  for (const b of ['The Aeneid by Virgil 11h', 'SPQR by Mary Beard 15h 30m', 'Meditations by Marcus Aurelius 5h']) await type(next.getByLabel('Add to Up next'), b)
-  const titles = next.locator('li b')
-  await expect(titles).toHaveText(['The Aeneid', 'SPQR', 'Meditations'])
-  await next.getByLabel('Sort Up next').selectOption({ index: 1 })
-  await expect(titles).toHaveText(['The Aeneid', 'Meditations', 'SPQR'])
-  // Dragged to the far future.
-  const later = page.getByRole('region', { name: 'Later' })
-  const from = (await next.getByRole('button', { name: /^SPQR/ }).boundingBox())!
-  const to = (await later.boundingBox())!
-  await page.mouse.move(from.x + 40, from.y + 15)
-  await page.mouse.down()
-  await page.mouse.move(to.x + 80, to.y + 60, { steps: 10 })
-  await page.mouse.up()
-  await expect(later).toContainText('SPQR')
-  await expect(titles).toHaveCount(2)
-
-  await next.getByRole('button', { name: 'Start Meditations' }).click()
-  const now = page.getByRole('article', { name: 'Meditations' })
-  await type(now.getByLabel('Finish by'), '11 march')
-  await expect(now).toContainText('30m to read today')
-  await now.getByRole('button', { name: '+15m' }).click()
-  await expect(now).toContainText('15m to read today')
-  await expect(now.getByRole('img')).toHaveAccessibleName('5% read')
-  // It asks for itself on Today, and a tick there notes the rest.
-  await go(page, 'Today')
-  await expect(habits(page).getByRole('button', { name: 'Meditations 15m' })).toBeVisible()
-  await habits(page).getByRole('checkbox', { name: 'Meditations done' }).click()
-  await expect(habits(page).getByRole('status')).toHaveText('All kept')
-  await undo(page)
-  await page.locator('.open').last().press('Enter')
-  await page.getByRole('group', { name: 'From your tasks' }).getByRole('button', { name: 'Meditations' }).click()
-  await page.locator('.block').getByRole('checkbox', { name: 'Meditations done' }).click()
-  await expect(habits(page).getByRole('checkbox', { name: 'Meditations done' })).toBeChecked()
-  await go(page, 'Reading')
-  await expect(now).toContainText('Done for today')
-  await expect(now.getByLabel('Read so far')).toHaveValue('30m')
-  await type(now.getByLabel('Takes about'), '6')
-  await expect(now.getByLabel('Takes about')).toHaveValue('6h')
-  await now.getByRole('button', { name: /^Meditations/ }).click()
-  await page.locator('.panel').getByRole('textbox', { name: 'Notes on the book' }).click()
-  await page.keyboard.type('Begin in the morning')
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
-  await now.getByRole('button', { name: 'Finished' }).click()
-  await expect(page.getByRole('region', { name: 'Finished' })).toContainText('Meditations')
-  await expect(page.locator('.bar')).toContainText('2027: 1 finished, 30m read')
-  await type(page.getByRole('textbox', { name: 'New shelf' }), 'Someday')
-  await expect(page.getByRole('region', { name: 'Someday' })).toBeVisible()
-})
-
-test('a block shows the notes and steps of its task, to read', async ({ page }) => {
+test('a block shows the notes of its task, to read', async ({ page }) => {
   await page.keyboard.press('n')
   const form = page.getByRole('region', { name: 'Add' })
   await form.getByLabel('What to add').fill('Essay #projects')
   await expect(form.getByRole('group', { name: 'List' }).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-pressed', 'true')
   await form.getByRole('textbox', { name: 'Notes' }).click()
   await page.keyboard.type('Start with Livy')
-  await type(form.getByLabel('Add a step'), 'Outline')
   await form.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(form).toBeHidden()
   await plan(page, 'Essay')
   await page.locator('.body').click()
   const panel = page.locator('.panel')
   await expect(panel).toContainText('Start with Livy')
-  await expect(panel).toContainText('Outline')
+  // When and for how long is set on the day, by dragging.
+  for (const name of ['Day', 'Starts', 'Length']) await expect(panel.getByLabel(name, { exact: true })).toHaveCount(0)
   await expect(panel.getByRole('textbox', { name: 'Notes' })).toHaveCount(0)
-  await expect(panel.getByLabel('Add a step')).toHaveCount(0)
   // The same goes for a task with nothing written.
   await page.keyboard.press('Escape')
   await add(page, 'Scales #routines')
@@ -667,13 +639,13 @@ test('the home screen shortcut opens Add, and old addresses still lead somewhere
   await page.keyboard.press('Escape')
   await page.goto('/#annus')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('1 to 7 March')
-  for (const [old, title] of [['patterns', 'Day types'], ['ordo', 'Day types'], ['close', 'Tuesday 2 March']]) {
+  for (const [old, title] of [['patterns', 'Repeats'], ['ordo', 'Repeats'], ['close', 'Tuesday 2 March']]) {
     await page.goto(`/#${old}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
   }
 })
 
-const PAGES = ['today', 'calendar', 'calendar/month', 'calendar/year', 'tasks', 'goals', 'goals/edit', 'days', 'reading', 'review', 'settings']
+const PAGES = ['today', 'calendar', 'calendar/month', 'calendar/year', 'tasks', 'goals', 'goals/edit', 'days', 'review', 'settings']
 test('nothing is wider than the screen, in a narrow window too', async ({ page }) => {
   await add(page, 'Walk 11am 30m')
   for (const width of [1280, 1000, 600]) {
@@ -696,4 +668,18 @@ test('the side column stays clear of the bar at the end of the page', async ({ p
       document.querySelector('aside')!.getBoundingClientRect().top - document.querySelector('.bar')!.getBoundingClientRect().bottom), name)
       .toBeGreaterThanOrEqual(0)
   }
+})
+
+test.describe('once a new version has replaced the editor', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('notes can still be read', async ({ page }) => {
+    await page.route(/Editor-/, (route) => route.fulfill({ status: 404 }))
+    await page.reload()
+    await expect(page.locator('.open').first()).toBeVisible()
+    await add(page, 'Scales #routines')
+    await go(page, 'Tasks')
+    await page.getByRole('button', { name: 'Open Scales' }).click()
+    await expect(page.locator('.panel')).toContainText('Reload to change these notes.')
+    await expect(page.locator('.panel').getByLabel('Title')).toHaveValue('Scales')
+  })
 })

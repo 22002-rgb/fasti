@@ -164,7 +164,7 @@ button.primary:disabled {
   color: var(--ink);
   font-size: var(--body);
 }
-:is(.panel, .box) button:not(.primary, .icon-button, .quiet, .link, .circle, .mark, .todo-body, [role='option'], .star-line, .tiles button, .tools button, .name, .pick-day) {
+:is(.panel, .box) button:not(.primary, .icon-button, .quiet, .link, .circle, .mark, .todo-body, [role='option'], .star-line, .tools button, .name, .pick-day) {
   min-height: 38px;
   padding: 0 0.8rem;
   border: 1px solid var(--edge);
@@ -277,9 +277,6 @@ button.primary:disabled {
   color: var(--bronze);
   fill: currentColor;
 }
-.star[data-lit]:not([aria-pressed='true']) .icon {
-  color: var(--bronze);
-}
 .star-row {
   display: flex;
   flex-wrap: wrap;
@@ -391,59 +388,30 @@ button.primary:disabled {
   border-color: transparent;
 }
 
-/* Smaller parts of a task */
-.steps {
+/* The tasks inside another */
+:is(.held, .inside-fields ol) {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.steps li,
-.panel .steps label {
+:is(.held, .inside-fields ol) li {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-height: 34px;
-  color: var(--ink);
+  gap: 0.35rem;
+  min-height: 38px;
   font-size: 0.875rem;
+  border-bottom: 1px solid var(--stone);
+}
+:is(.held, .inside-fields ol) li > span:not(.lead) {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
-.steps [type='checkbox'],
-.steps .new > i {
-  flex: none;
-  appearance: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  border: 1.5px solid #8b867e;
-  border-radius: 4px;
+.held {
+  margin-left: -0.6rem;
 }
-.steps .new > i {
-  border-style: dashed;
-}
-.steps [type='checkbox']:checked {
-  background: var(--ink);
-  border-color: var(--ink);
-}
-.steps [type='checkbox']:checked::after {
-  content: '';
-  width: 4px;
-  height: 8px;
-  margin-top: -2px;
-  border: solid #fff;
-  border-width: 0 1.6px 1.6px 0;
-  transform: rotate(42deg);
-}
-.steps li input.step {
-  min-height: 32px;
-  padding: 0;
-  font-size: 0.875rem;
-  background: none;
-  border: 0;
-  outline: 0;
-}
-.steps [data-done],
-.steps [data-done] :is(label, .step) {
+.held [data-done] > span:not(.lead) {
   color: var(--quiet) !important;
   text-decoration: line-through;
 }

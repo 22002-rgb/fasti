@@ -114,9 +114,9 @@ export function Choice<T extends string | number>(p: {
 /** The colour that marks a type of day. A plain day has none. */
 export const Swatch = ({ hue }: { hue?: number | null }) => <i className="swatch" data-hue={hue ?? undefined} aria-hidden="true" />
 
-export function StarButton(p: { title: string; on: boolean; lit?: boolean; says: string; onPress: () => void }) {
+export function StarButton(p: { title: string; on: boolean; says: string; onPress: () => void }) {
   return (
-    <button type="button" className="icon-button star" aria-pressed={p.on} data-lit={p.lit ? '' : undefined} aria-label={`Star ${p.title}`} title={p.says} onClick={p.onPress}><Icon name="star" /></button>
+    <button type="button" className="icon-button star" aria-pressed={p.on} aria-label={`Star ${p.title}`} title={p.says} onClick={p.onPress}><Icon name="star" /></button>
   )
 }
 

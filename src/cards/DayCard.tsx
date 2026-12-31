@@ -38,7 +38,7 @@ function MarkForm({ date }: { date: string }) {
   )
 }
 
-/** Everything about one day: what is on it, its type, and any date to mark. */
+/** Everything about one day: what is on it, what repeats there, and any date to mark. */
 export function DayCard({ date, onClose }: { date: string; onClose: () => void }) {
   const { run, goDay, open, add, now } = useApp()
   const { page } = usePage()
@@ -75,13 +75,13 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
         )}
         {templates.length > 0 ? (
           <Segments
-            label="Type of day" value={day.type?.id ?? ''}
+            label="Repeat" value={day.type?.id ?? ''}
             options={[...templates.map((t) => ({ value: t.id, label: <><Swatch hue={t.hue ?? 0} />{t.name}</> })), { value: '', label: 'Plain' }]}
             onChange={(id) => id !== (day.type?.id ?? '') && void run(setDays([date], templates.find((t) => t.id === id) ?? null, null, null, now.date))}
           />
-        ) : <p className="key">Lay out a type of day once, such as a uni day, in <a href="#days">Day types</a>.</p>}
+        ) : <p className="key">Lay something out once, such as a uni day, in <a href="#days">Repeats</a>.</p>}
         {day.blocks.length > 0 && (
-          <AddLine label="Save this day as a type" button="Save" onAdd={(name) => void run(newType(name, copyItems(day.blocks)))} />
+          <AddLine label="Save this day as a repeat" button="Save" onAdd={(name) => void run(newType(name, copyItems(day.blocks)))} />
         )}
         <details className="more">
           <summary>Mark a date</summary>

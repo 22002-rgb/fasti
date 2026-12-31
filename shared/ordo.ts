@@ -1,5 +1,6 @@
 import { overlaps } from './layout'
 import { type DayTypes, typeOn } from './daytypes'
+import { type ById, withParts } from './groups'
 import type { Block, Cycle, CycleItem, PlanItem, Template } from './records'
 import { daysBetween, mondayOf, weekday } from './time'
 
@@ -7,6 +8,8 @@ export interface Plan {
   cycles: Cycle[]
   templates: Template[]
   types: DayTypes
+  /** Given where what is inside a group matters. */
+  tasks?: ById
 }
 export type Origin =
   | { kind: 'cycle'; cycleId: string; itemId: string; date: string }
@@ -39,7 +42,7 @@ export const seriesOf = (cycle: Cycle, item: CycleItem): CycleItem[] =>
 
 const toBlock = (item: PlanItem, id: string, date: string): Block => ({
   id, date, startMin: item.startMin, lengthMin: item.lengthMin, label: item.label,
-  activityId: item.activityId, remind: item.remind, done: false, updatedAt: 0, deletedAt: null,
+  activityId: item.activityId, remind: item.remind, parts: item.parts, done: false, updatedAt: 0, deletedAt: null,
 })
 
 const runsOn = (i: CycleItem, week: number, date: string) =>
@@ -83,5 +86,6 @@ export function resolveDay(date: string, saved: Block[], plan: Plan) {
     if (blocks.some((b) => overlaps(b, o))) clashes.push(o)
     else blocks.push(o)
   }
-  return { blocks: blocks.sort((a, b) => a.startMin - b.startMin), clashes, type: typeOf(date, plan) }
+  const shown = plan.tasks ? blocks.map((b) => withParts(b, plan.tasks!)) : blocks
+  return { blocks: shown.sort((a, b) => a.startMin - b.startMin), clashes, type: typeOf(date, plan) }
 }

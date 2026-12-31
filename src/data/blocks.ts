@@ -1,3 +1,4 @@
+import { byId, partsFor } from '../../shared/groups'
 import { endOf, type Moved, overlaps, type Slot, snap } from '../../shared/layout'
 import { occurrenceId, originOf, seriesOf } from '../../shared/ordo'
 import type { Activity, Block, Cycle, CycleItem } from '../../shared/records'
@@ -12,11 +13,14 @@ export const addBlock = (fields: BlockFields) =>
     // Repeated blocks are not saved rows, so check against the day as shown.
     if ((await blocksOn(fields.date)).some((b) => overlaps(b, fields)))
       throw new Error('Another block is already there.')
-    await tx.add('blocks', fields)
+    const activities = byId(await db.activities.toArray())
+    const activity = activities.get(fields.activityId ?? '')
+    const parts = activity ? partsFor(activity, activities) : []
+    await tx.add('blocks', parts.length ? { ...fields, parts } : fields)
   })
 
-const fieldsOf = ({ date, startMin, lengthMin, label, activityId, remind, done }: Block): BlockFields =>
-  ({ date, startMin, lengthMin, label, activityId, remind, done })
+const fieldsOf = ({ date, startMin, lengthMin, label, activityId, remind, parts, done }: Block): BlockFields =>
+  ({ date, startMin, lengthMin, label, activityId, remind, parts, done })
 
 const isSaved = async (id: string) => (await db.blocks.get(id))?.deletedAt === null
 
@@ -51,11 +55,23 @@ export const deleteBlock = (block: Block) =>
 /** Finishing a to-do's block finishes the to-do. For a routine or a project it is one session done. */
 export const setDone = (block: Block, done: boolean) =>
   change(`${done ? 'Finished' : 'Reopened'} ${block.label}`, block.date, (tx) => settle(tx, block, { done }))
-async function settle(tx: Tx, block: Block, fields: Partial<BlockFields> & { done: boolean }) {
-  await patchBlock(tx, block, fields)
-  const activity = block.activityId ? await db.activities.get(block.activityId) : undefined
-  if (activity?.kind === 'task')
-    await tx.patch('activities', activity.id, { doneAt: fields.done ? Date.now() : null })
+export async function settle(tx: Tx, block: Block, fields: Partial<BlockFields> & { done: boolean }, at = Date.now()) {
+  const parts = block.parts?.map((p) => ({ ...p, done: fields.done }))
+  await patchBlock(tx, block, parts ? { ...fields, parts } : fields)
+  await finishToDos(tx, [block.activityId, ...(parts ?? []).map((p) => p.id)], fields.done, at)
+}
+async function finishToDos(tx: Tx, ids: (string | null)[], done: boolean, at = Date.now()) {
+  for (const id of ids) {
+    const a = id ? await db.activities.get(id) : undefined
+    if (a?.kind === 'task' && (a.doneAt !== null) !== done) await tx.patch('activities', a.id, { doneAt: done ? at : null })
+  }
+}
+/** Ticks one task inside a block. The last one finishes the block, and reopening one reopens it. */
+export async function tickPart(tx: Tx, block: Block, id: string, done: boolean) {
+  const parts = block.parts!.map((p) => (p.id === id ? { ...p, done } : p))
+  const all = parts.every((p) => p.done)
+  await patchBlock(tx, block, { parts, done: all })
+  await finishToDos(tx, all !== block.done ? [id, block.activityId] : [id], done)
 }
 
 /** When a block being worked on would end if it were finished now, or null if that saves nothing. */
@@ -127,9 +143,19 @@ async function endSeries(tx: Tx, cycle: Cycle, lines: CycleItem[], date: string)
 /** Ticking a to-do also finishes its block for the day, so its hours still count. */
 export const setActivityDone = (a: Activity, done: boolean, date: string) =>
   change(`${done ? 'Finished' : 'Reopened'} ${a.title}`, null, async (tx) => {
-    const block = done ? (await blocksOn(date)).find((b) => b.activityId === a.id && !b.done) : undefined
-    if (block) await patchBlock(tx, block, { done })
-    await tx.patch('activities', a.id, { doneAt: done ? Date.now() : null })
+    const today = await blocksOn(date)
+    const block = done ? today.find((b) => b.activityId === a.id && !b.done) : undefined
+    const within = today.find((b) => b.parts?.some((p) => p.id === a.id && p.done !== done))
+    const at = Date.now()
+    if (block) await settle(tx, block, { done }, at)
+    if (within) await tickPart(tx, within, a.id, done)
+    // Whatever is still open inside it is finished with it, and comes back with it.
+    const doneAt = done ? at : null
+    for (const id of a.parts ?? []) {
+      const m = await db.activities.get(id)
+      if (m?.kind === 'task' && m.doneAt === (done ? null : a.doneAt)) await tx.patch('activities', id, { doneAt })
+    }
+    await tx.patch('activities', a.id, { doneAt })
   })
 
 /** Two quick changes to one repeat: the second must not start from what the first replaced. */

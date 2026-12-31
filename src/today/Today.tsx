@@ -51,13 +51,13 @@ export function Today() {
           <button type="button" disabled={isToday} onClick={() => goDay(now.date)}>Today</button>
           <button type="button" className="icon-button" aria-label="Next day" onClick={() => goDay(addDays(date, 1))}><Icon name="next" /></button>
           {!phone && (
-            <button type="button" className="day-type" title="Type of day, and dates to mark" onClick={() => open({ kind: 'day', date })}>
-              {day?.type ? <><Swatch hue={day.type.hue ?? 0} />{day.type.name}</> : 'Day type'}
+            <button type="button" className="day-type" title="Repeats, and dates to mark" onClick={() => open({ kind: 'day', date })}>
+              {day?.type ? <><Swatch hue={day.type.hue ?? 0} />{day.type.name}</> : 'Repeats'}
             </button>
           )}
           {!wide && asked && asked.total > 0 && (
-            <button type="button" className="tally" data-won={asked.left ? undefined : ''} onClick={() => open({ kind: 'sheet', date })}>
-              {asked.left ? `${asked.left} left` : 'Day won'}
+            <button type="button" className="tally" data-done={asked.left ? undefined : ''} onClick={() => open({ kind: 'sheet', date })}>
+              {asked.left ? `${asked.left} left` : 'All done'}
             </button>
           )}
         </nav>

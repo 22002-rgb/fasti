@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type FormEvent, useEffect, useState } from 'react'
-import { KINDS, starFor, starredFirst, starSays } from '../../shared/activities'
-import { BOOK } from '../../shared/books'
+import { KINDS, newActivity, starFor, starredFirst, starSays } from '../../shared/activities'
 import { endOf, nearestFit, overlaps } from '../../shared/layout'
 import { dayFor, parse, type Parsed, type Part } from '../../shared/parse'
-import type { Block, Check } from '../../shared/records'
+import { byId, insideAny, landsAt } from '../../shared/groups'
+import type { Activity, Block } from '../../shared/records'
 import { DAY_END, dayLabel, formatTime, SNAP } from '../../shared/time'
-import { newActivity, PadFields } from '../cards/ActivityCard'
-import { useBooks } from '../data/useBooks'
+import { PadFields } from '../cards/ActivityCard'
+import { InsideFields } from '../cards/Group'
 import { addBlock } from '../data/blocks'
+import { join, type Joining } from '../data/groups'
 import { change, dayOn } from '../data/store'
 import { useStars } from '../today/useDaily'
 import { type Adding, type Draft, useApp, useRows, useTabs, useWhenReady } from './app'
@@ -30,7 +31,6 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
   const activities = useRows('activities')
   const tabs = savedTabs ?? []
   const live = (activities ?? []).filter((a) => a.doneAt === null)
-  const reading = (useBooks() ?? []).filter((b) => b.shelf === 'now').map((b) => ({ id: BOOK + b.id, title: b.title }))
   const stars = useStars()
   const [text, setText] = useState(from.text ?? '')
   const [chosen, setChosen] = useState<Chosen>(() => ({
@@ -38,7 +38,7 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
     ...(from.tabId && { tabId: from.tabId }),
     ...(from.due && { date: from.due }),
   }))
-  const [pad, setPad] = useState({ notes: '', steps: [] as Check[], goalId: null as string | null, star: false, times: 7 })
+  const [pad, setPad] = useState({ notes: '', inside: [] as Joining[], goalId: null as string | null, star: false, times: 7 })
   const [problem, setProblem] = useState<string | null>(null)
 
   const read = (t: string, c: Chosen) => {
@@ -63,17 +63,19 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
     setProblem(null)
   }
 
-  const known = [...live, ...reading].find((a) => a.title.toLowerCase() === v.title.toLowerCase())
+  const known = live.find((a) => a.title.toLowerCase() === v.title.toLowerCase())
   const isBlock = v.startMin !== null
   const base = from.date ?? now.date
   const date = dayFor(v, base, base === now.date ? now.minute : 0)
   const day = useLiveQuery(async () => (date && isBlock ? { date, ...(await dayOn(date)) } : null), [date, isBlock])
   const blocks = day?.date === date ? day!.blocks : null
 
-  // Where it will really go: the nearest gap.
-  const slotIn = (taken: Block[]): Draft | null => {
+  const all = byId(activities ?? [])
+  // Where it will really go: the nearest gap. A group needs room for what is inside, unless a length was given.
+  const slotIn = (taken: Block[], a = known): Draft | null => {
     if (v.startMin === null || !date) return null
-    const lengthMin = Math.min(v.lengthMin ?? SNAP, DAY_END - v.startMin)
+    const given = v.lengthMin !== null && v.lengthMin > SNAP ? v.lengthMin : null
+    const lengthMin = Math.min(given ?? (a ? landsAt(a, all) : SNAP), DAY_END - v.startMin)
     const start = nearestFit(taken, v.startMin, lengthMin)
     return start === null ? null : { date, startMin: start, lengthMin }
   }
@@ -87,9 +89,9 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
   const tab = tabs.find((t) => t.id === v.tabId) ?? tabs[0]
   const show = date && date !== base ? { label: 'Show', run: () => goDay(date) } : undefined
 
-  const saveBlock = async (a: { id: string } | undefined, label: string) => {
+  const saveBlock = async (a: Activity | undefined, label: string) => {
     // Enter can come before the preview has loaded, so the day is read afresh.
-    const at = slotIn((await dayOn(date!)).blocks)
+    const at = slotIn((await dayOn(date!)).blocks, a)
     if (!at) {
       setProblem('No gap that long on this day.')
       return false
@@ -104,18 +106,19 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
       return
     }
     if (!tab) return
-    if (await run(change(`Added ${v.title} to ${tab.name}`, null, (tx) => tx.add('activities', {
+    if (await run(change(`Added ${v.title} to ${tab.name}`, null, async (tx) => tx.add('activities', {
       ...newActivity(v.title, tab), dueDate: tab.kind === 'routine' ? null : v.date,
-      notes: pad.notes, checklist: pad.steps, campaignId: pad.goalId,
+      notes: pad.notes, ...(pad.inside.length && { parts: await join(tx, pad.inside, tab) }), campaignId: pad.goalId,
       star: pad.star ? starFor(tab.kind ?? 'task', v.date, now.date) : null, starTimes: pad.times < 7 ? pad.times : null,
     })))) onClose()
   })
 
   // With a time chosen, tasks already noted can be put there in one tap, the most pressing first.
   const typed = v.title.toLowerCase()
+  const inside = insideAny(live)
   const first = new Set(live.filter((a) => stars?.on(a, date ?? now.date)?.met === false).map((a) => a.id))
   const matches = v.startMin !== null && !known
-    ? [...live.sort(starredFirst(first)), ...reading].filter((a) => a.title.toLowerCase().includes(typed)).slice(0, phone ? 14 : 8)
+    ? live.filter((a) => typed || !inside.has(a.id)).sort(starredFirst(first)).filter((a) => a.title.toLowerCase().includes(typed)).slice(0, phone ? 14 : 8)
     : []
   const hint = isBlock || v.date !== null
 
@@ -164,7 +167,12 @@ export function QuickAdd({ from, onClose }: { from: Adding; onClose: () => void 
             </div>
             {!phone && <PadFields
               notes={pad.notes} onNotes={(notes) => setPad((old) => ({ ...old, notes }))}
-              steps={pad.steps} onSteps={(work) => setPad((old) => ({ ...old, steps: work(old.steps) }))}
+              inside={<InsideFields
+                inside={pad.inside} tabId={tab.id}
+                onAdd={(j) => setPad((old) => ({ ...old, inside: [...old.inside, j] }))}
+                onRemove={(at) => setPad((old) => ({ ...old, inside: old.inside.filter((_, i) => i !== at) }))}
+                onUp={(at) => setPad((old) => ({ ...old, inside: old.inside.map((j, i, all) => (i === at - 1 ? all[at] : i === at ? all[at - 1] : j)) }))}
+              />}
               goalId={pad.goalId} onGoal={(goalId) => setPad((old) => ({ ...old, goalId }))}
             />}
           </>

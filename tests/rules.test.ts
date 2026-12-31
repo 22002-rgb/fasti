@@ -3,9 +3,8 @@ import * as ece from 'http_ece'
 import { createECDH, randomBytes, webcrypto } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { goalText, padOf, savePad, sessionsOf, todoGroups } from '../shared/activities'
-import type { Reading } from '../shared/books'
 import type { Daily } from '../shared/daily'
-import { isThinning, nextForGoals } from '../shared/campaigns'
+import { isThinning } from '../shared/campaigns'
 import type { Activity, Block, Campaign, Checkin, Tab, Vow } from '../shared/records'
 import { dailyNotices, momentOf } from '../shared/schedule'
 import { heldDays } from '../shared/vows'
@@ -38,7 +37,7 @@ describe('vow counts', () => {
 
 describe('reminders', () => {
   const day = (d: string, h: number) => Date.parse(`${d}T00:00:00Z`) + h * 3_600_000
-  const daily = (more: Partial<Daily>): Daily => ({ vows: [], activities: [], books: [], kept: new Map(), dayOf: (at) => new Date(at).toISOString().slice(0, 10), ...more })
+  const daily = (more: Partial<Daily>): Daily => ({ vows: [], activities: [], kept: new Map(), dayOf: (at) => new Date(at).toISOString().slice(0, 10), ...more })
   const promise = (id: string) => ({ ...vow(id, []), since: '2027-01-01' })
   const send = (d: Daily, minute: number | null = 1260) => dailyNotices(d, 'UTC', day('2027-01-05', 6), day('2027-01-05', 23), minute)
   it('says once a day what is left, and nothing once that is done', () => {
@@ -55,9 +54,6 @@ describe('reminders', () => {
     const essay = { ...base, id: 'e', title: 'Essay', kind: 'task', star: '2027-01-05', doneAt: null } as Activity
     const [n] = send(daily({ vows: [promise('games')], activities: [essay] }))
     expect([n.body, n.checkin]).toEqual(['Essay, games', undefined])
-    const book = { id: 'b', title: 'The Leopard', shelf: 'now', length: 300, startedOn: '2027-01-01', finishBy: '2027-01-08', time: {}, read: { '2027-01-05': 10 } } as unknown as Reading
-    const [r] = send(daily({ vows: [promise('games')], books: [book] }))
-    expect([r.title, r.body, r.checkin]).toEqual(['2 left today', 'games, The Leopard 1h 5m', undefined])
   })
   it('follows the time zone, clock changes and late nights', () => {
     const iso = (z: string, d: string, m: number) => new Date(momentOf(z, d, m)).toISOString()
@@ -112,20 +108,6 @@ it('counts what a project has taken', () => {
   const b = (id: string, more = {}) => ({ ...base, id, activityId: 'p', lengthMin: 45, done: true, ...more }) as Block
   expect(sessionsOf({ id: 'p' } as Activity, [b('1'), b('2'), b('3', { done: false }), b('4', { deletedAt: 1 }), b('5', { activityId: 'q' })]))
     .toEqual({ count: 2, minutes: 90 })
-})
-
-it('puts the next task of a goal first once the goal is behind its week', () => {
-  const goal = { ...base, id: 'g', title: 'Thesis', status: 'active', weeklyTarget: 420, startDate: '2027-01-04' } as Campaign
-  const act = (id: string, dueDate: string | null) => ({ ...base, id, title: id, kind: 'task', dueDate, doneAt: null, campaignId: 'g' }) as Activity
-  const tasks = [act('later', null), act('soon', '2027-01-20')]
-  const on = (date: string, lengthMin: number, done: boolean) => ({ ...base, id: date, date, startMin: 600, lengthMin, activityId: 'soon', done }) as Block
-  const next = (date: string, blocks: Block[] = [], starred = false) => [...nextForGoals([goal], tasks, blocks, { date, minute: 540 }, () => starred)]
-  // Monday has nothing to make up yet. By Wednesday two hours should be done.
-  expect(next('2027-01-04')).toEqual([])
-  expect(next('2027-01-06')).toEqual([['soon', 'Thesis']])
-  expect(next('2027-01-06', [on('2027-01-05', 120, true)])).toEqual([])
-  expect(next('2027-01-06', [on('2027-01-08', 420, false)])).toEqual([])
-  expect(next('2027-01-06', [], true)).toEqual([])
 })
 
 it('flags a campaign after two full weeks under target, not before', () => {

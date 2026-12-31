@@ -1,5 +1,4 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { MOST } from '../../shared/books'
 import { readDay, readLength, readRemind, readTime } from '../../shared/parse'
 import { remindLabel } from '../../shared/schedule'
 import { DAY_END, DAY_START, addDays, dayLabel, formatLength, formatTime, SNAP } from '../../shared/time'
@@ -131,21 +130,11 @@ export const TargetBox = (p: Rest<number> & Required<number>) => (
   />
 )
 
-/** A time that may be longer than a day and needs no rounding, such as a book's. `hours` reads a bare number as hours. */
-export const SpanBox = ({ hours, ...p }: Rest<number> & { label: string; hours?: boolean; value: number | null; onChange: (v: number | null) => void }) => (
-  <Typed
-    show={(v) => formatLength(v) || '0h'} hint="such as 45m or 6h 30"
-    read={(t) => (/^0+\s*[hm]?$/i.test(t.trim()) ? 0 : readLength(hours && /^[\d.,\s]+$/.test(t) ? `${t.trim()}h` : t, MOST, 5))}
-    step={(v, d) => within((v ?? 0) + d * SNAP, 0, MOST)} {...p}
-  />
-)
-
-/** `past` lets a day without a year be one that has been. */
-export function DayBox({ past, ...p }: Rest<string> & { past?: boolean; value: string | null; onChange: (v: string | null) => void }) {
+export function DayBox(p: Rest<string> & { value: string | null; onChange: (v: string | null) => void }) {
   const { now } = useApp()
   return (
     <Typed
-      label="Day" show={(d) => dayLabel(d, now.date)} read={(t) => readDay(t, now.date, past)} hint="such as fri or 12 march"
+      label="Day" show={(d) => dayLabel(d, now.date)} read={(t) => readDay(t, now.date)} hint="such as fri or 12 march"
       step={(v, d) => addDays(v ?? now.date, d)} {...p}
     />
   )
@@ -155,13 +144,10 @@ export const RemindBox = (p: Rest<number> & { value: number | null; onChange: (v
   <Typed label="Reminder" show={remindLabel} read={readRemind} hint="such as 10m or 1h, or none" placeholder="None" optional {...p} />
 )
 
-/** A plain number, such as a page. */
-export const NumberBox = ({ most, ...p }: Rest<number> & { label: string; hint: string; most?: number; value: number | null; onChange: (v: number | null) => void }) => (
+/** A plain number. */
+export const NumberBox = ({ most, ...p }: Rest<number> & { label: string; hint: string; most: number; value: number | null; onChange: (v: number | null) => void }) => (
   <Typed
-    show={String} step={(v, d) => within((v ?? 0) + d, 0, most ?? 99_999)} {...p}
-    read={(t) => {
-      const n = /^\s*(?:p(?:age)?\.?\s*)?(\d{1,5})\s*(?:p|pages?)?\s*$/i.exec(t)
-      return n ? Math.min(Number(n[1]), most ?? 99_999) : undefined
-    }}
+    show={String} step={(v, d) => within((v ?? 0) + d, 0, most)} {...p}
+    read={(t) => (/^\s*\d{1,3}\s*$/.test(t) ? Math.min(Number(t), most) : undefined)}
   />
 )

@@ -154,10 +154,6 @@
 .pad:has(.tiptap:focus) {
   border-color: var(--oxblood);
 }
-.pad .steps {
-  padding-top: 0.25rem;
-  border-top: 1px solid var(--stone);
-}
 .task-view {
   display: grid;
   gap: 0.6rem;
@@ -191,9 +187,6 @@
 }
 .card-title .star {
   margin-right: -0.4rem;
-}
-.book-card .card-title {
-  margin-left: -0.6rem;
 }
 .card-title h2 {
   overflow-wrap: anywhere;

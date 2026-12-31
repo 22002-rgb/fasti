@@ -1,20 +1,19 @@
 import { useState } from 'react'
 import { dueOf } from '../../shared/activities'
 import { progress } from '../../shared/campaigns'
-import { isWon, scoreOn, starOn, timesOf } from '../../shared/daily'
+import { starOn, timesOf } from '../../shared/daily'
 import { endOf } from '../../shared/layout'
 import { finishedTasks, stillOpen } from '../../shared/review'
 import { addDays, DAY_NAMES, fastiNow, formatDate, formatLength, mondayOf } from '../../shared/time'
 import { titleOf } from '../calendar/dates'
 import { useDays } from '../calendar/useDays'
 import { Due, Lead } from '../cards/ActivityCard'
-import { readBetween } from '../../shared/books'
 import { useDaily } from '../today/useDaily'
+import { doneIn } from '../../shared/groups'
 import { useApp, useRows } from '../ui/app'
 import { Icon } from '../ui/Icon'
 import { Bar } from '../ui/Shell'
 import { Meter, weekLine } from './Goals'
-import { Mosaic } from './Mosaic'
 
 const MARKS = { kept: 'kept', missed: 'missed', open: 'not yet', free: 'not needed', none: 'not asked' }
 const dayOf = (at: number) => fastiNow(new Date(at)).date
@@ -32,17 +31,12 @@ export function Review() {
   const activities = useRows('activities') ?? []
   const goals = (useRows('campaigns') ?? []).filter((c) => c.status === 'active').sort((a, b) => a.deadline.localeCompare(b.deadline))
 
-  const days = all.filter((d) => d.date <= end).map((d) => {
-    const done = d.blocks.filter((b) => b.done)
-    return { ...d, minutes: lengthOf(done), count: done.length, score: daily && d.date <= now.date ? scoreOn(d.date, now.date, daily) : null }
-  })
+  const days = all.filter((d) => d.date <= end).map((d) => ({ ...d, minutes: d.blocks.reduce((n, b) => n + doneIn(b), 0) }))
   const coming = all.filter((d) => d.date > end)
   const blocks = days.flatMap((d) => d.blocks)
   const most = Math.max(60, ...days.map((d) => d.minutes))
   const total = days.reduce((n, d) => n + d.minutes, 0)
   const done = finishedTasks(activities, blocks, week, end, dayOf)
-  const won = days.filter((d) => d.score && isWon(d.score)).length
-  const asked = days.filter((d) => d.score && d.score.total > 0).length
   // Each habit and starred routine, with the days it was kept that week and how many it was for.
   const each = (daily ? [
     ...daily.vows.filter((v) => v.active).map((v) => ({ id: v.id, title: v.name, times: 7, asked: (d: string) => (v.since ?? '') <= d })),
@@ -52,14 +46,11 @@ export function Review() {
       d > now.date || !asked(d) ? 'none' : daily!.kept.get(m.id)?.has(d) ? 'kept' : m.times < 7 ? 'free' : d === now.date ? 'open' : 'missed')
     return marks.some((k) => k !== 'none') ? [{ ...m, marks }] : []
   }).sort((a, b) => a.title.localeCompare(b.title))
-  const read = daily ? readBetween(daily.books, week, end) : 0
   const ahead = all.flatMap((d) => d.blocks).filter((b) => b.date > now.date || (b.date === now.date && endOf(b) > now.minute))
   const waiting = stillOpen(activities, ahead, end)
   const figures: [string, string][] = [
     [total ? formatLength(total) : '0h', 'finished'],
     [String(done.length), `${plural(done.length, 'task')} done`],
-    ...(asked ? [[`${won} of ${asked}`, 'days won'] as [string, string]] : []),
-    ...(read ? [[formatLength(read), 'read'] as [string, string]] : []),
     [String(waiting.length), 'still open'],
   ]
 
@@ -79,8 +70,8 @@ export function Review() {
         <section className="days" aria-label="Day by day">
           {days.map((d, i) => (
             <a
-              key={d.date} href={`#today/${d.date}`} data-won={d.score && isWon(d.score) ? '' : undefined} data-today={d.date === now.date ? '' : undefined}
-              aria-label={`${formatDate(d.date)}: ${d.minutes ? `${formatLength(d.minutes)} finished` : 'nothing finished'}${d.score && isWon(d.score) ? '. Day won' : ''}`}
+              key={d.date} href={`#today/${d.date}`} data-today={d.date === now.date ? '' : undefined}
+              aria-label={`${formatDate(d.date)}: ${d.minutes ? `${formatLength(d.minutes)} finished` : 'nothing finished'}`}
             >
               <span className="tower"><i style={{ height: `${(d.minutes / most) * 100}%` }} /></span>
               <b>{DAY_NAMES[i]} {Number(d.date.slice(8))}</b>
@@ -88,7 +79,6 @@ export function Review() {
             </a>
           ))}
         </section>
-        {daily && <Mosaic daily={daily} year={end.slice(0, 4)} />}
         <section className="box" aria-label="Goals">
           <h2>Goals</h2>
           {goals.map((c) => {

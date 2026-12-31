@@ -125,7 +125,7 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.bar nav .tally[data-won] {
+.bar nav .tally[data-done] {
   color: #80632b;
 }
 .switch {

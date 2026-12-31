@@ -1,4 +1,5 @@
 import { byDue, dueOf } from './activities'
+import { fit, insideAny } from './groups'
 import type { Activity, Block } from './records'
 
 export interface Finished { label: string; times: number; minutes: number }
@@ -13,9 +14,14 @@ export function finishedTasks(
   const known = new Map(activities.map((a) => [a.id, a]))
   const out = new Map<string, Finished>()
   for (const b of blocks) {
-    if (!b.done || !b.activityId || !known.has(b.activityId) || b.date < from || b.date > to) continue
-    const seen = out.get(b.activityId) ?? { label: known.get(b.activityId)!.title, times: 0, minutes: 0 }
-    out.set(b.activityId, { ...seen, times: seen.times + 1, minutes: seen.minutes + b.lengthMin })
+    if (b.date < from || b.date > to) continue
+    // Until a group is finished as a whole, what is ticked inside it counts by itself.
+    const done = b.done ? [{ id: b.activityId, min: b.lengthMin }] : fit(b.parts ?? [], b.lengthMin).filter((p) => p.done)
+    for (const { id, min } of done) {
+      if (!id || !known.has(id)) continue
+      const seen = out.get(id) ?? { label: known.get(id)!.title, times: 0, minutes: 0 }
+      out.set(id, { ...seen, times: seen.times + 1, minutes: seen.minutes + min })
+    }
   }
   for (const a of activities) {
     if (a.doneAt === null || a.kind === 'routine' || out.has(a.id)) continue
@@ -27,9 +33,10 @@ export function finishedTasks(
 
 /** To-dos, and projects due by `by`, that are not finished and have no block to come. */
 export function stillOpen(activities: Activity[], ahead: Block[], by: string): Activity[] {
-  const placed = new Set(ahead.filter((b) => !b.done).map((b) => b.activityId))
+  const placed = new Set(ahead.filter((b) => !b.done).flatMap((b) => [b.activityId, ...(b.parts ?? []).map((p) => p.id)]))
+  const inside = insideAny(activities)
   return activities
     .filter((a) => a.doneAt === null && a.kind !== 'routine' && !placed.has(a.id))
-    .filter((a) => (dueOf(a) !== null ? dueOf(a)! <= by : a.kind === 'task'))
+    .filter((a) => (dueOf(a) !== null ? dueOf(a)! <= by : a.kind === 'task' && !inside.has(a.id)))
     .sort(byDue)
 }

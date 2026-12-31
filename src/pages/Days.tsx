@@ -16,7 +16,7 @@ import { TypeEditor } from './TypeEditor'
 
 const flag = (on: unknown) => (on ? '' : undefined)
 
-/** Types of day, laid out once, and which days are which. */
+/** What comes round, laid out once, and the days it falls on. Saved data and the code call each one a day type. */
 export function Days({ view }: { view: string }) {
   const { run } = useApp()
   const types = useRows('templates')?.sort((a, b) => a.name.localeCompare(b.name))
@@ -30,9 +30,9 @@ export function Days({ view }: { view: string }) {
   }
   return (
     <>
-      <Bar title="Day types" />
+      <Bar title="Repeats" />
       <main className="page day-types">
-        <section className="types" aria-label="Types">
+        <section className="types" aria-label="Laid out">
           {types.map((t) => {
             const total = t.items.reduce((n, i) => n + i.lengthMin, 0)
             return (
@@ -42,9 +42,9 @@ export function Days({ view }: { view: string }) {
               </a>
             )
           })}
-          <AddLine label="New type" onAdd={add} />
+          <AddLine label="New repeat" onAdd={add} />
         </section>
-        {types.length > 0 ? <Painter types={types} /> : <p className="empty">Lay out each type of day once, then say which days it falls on.</p>}
+        {types.length > 0 ? <Painter types={types} /> : <p className="empty">Lay something out once, such as a uni day, then say which days it falls on.</p>}
         <OldRepeats cycles={cycles} />
       </main>
     </>
@@ -111,11 +111,11 @@ function Painter({ types }: { types: Template[] }) {
           label="Days" placeholder="Pick on the calendar, or type" hint="such as next 13 days, sat sun, or 3 to 20 march" optional
           value={chosen.length ? chosen : null} show={countOf} read={(t) => readDays(t, now.date)} onChange={(d) => pickDays(d ?? [])}
         />
-        <div className="field" role="group" aria-label="Type">
-          <span>Type</span>
+        <div className="field" role="group" aria-label="Repeat">
+          <span>Repeat</span>
           <div className="chips">
             {types.map((t) => <button key={t.id} type="button" aria-pressed={typeId === t.id} onClick={() => setType(t.id)}><Swatch hue={t.hue ?? 0} />{t.name}</button>)}
-            <button type="button" aria-pressed={typeId === ''} title="No type, so nothing is planned" onClick={() => setType('')}>Plain</button>
+            <button type="button" aria-pressed={typeId === ''} title="Nothing planned" onClick={() => setType('')}>Plain</button>
           </div>
         </div>
         <div className="field" role="group" aria-label="How often">
@@ -270,7 +270,7 @@ function OldRepeats({ cycles }: { cycles: Cycle[] }) {
   return (
     <section className="rules" aria-label="Older repeating blocks">
       <h2>Older repeating blocks</h2>
-      <p className="key">These still appear on their days. Once a day type covers one, stop it here.</p>
+      <p className="key">These still appear on their days. Once a repeat above covers one, stop it here.</p>
       <ul>
         {rows.map(({ cycle, lines }) => (
           <li key={lines[0].id}>

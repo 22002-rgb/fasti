@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -11,15 +12,40 @@ const TYPES: Record<string, string> = {
 }
 let server: Server
 let version = 1
+/** While a new version is still spreading, its files are answered with the page, as a success. */
+let spreading = false
+/** The second version's own files, under names the first never had. */
+const renamed = (name: string) => name.replace(/(index|Editor)-[\w-]+\.js/, '$1-SECOND.js')
+const sha = (body: Buffer) => `sha256-${createHash('sha256').update(body).digest('base64')}`
+async function second(path: string): Promise<Buffer | null> {
+  const sw = String(await readFile('dist/sw.js'))
+  const names = [...new Set([...sw.matchAll(/(?:index|Editor)-[\w-]+\.js/g)].map((m) => m[0]))]
+  const swap = (text: string) => names.reduce((t, n) => t.replaceAll(n, renamed(n)), text)
+  const file = async (name: string) => {
+    const from = names.find((n) => renamed(n) === name.split('/').at(-1))
+    const body = await readFile(`dist${from ? name.replace(renamed(from), from) : name}`)
+    return /\.(js|html)$/.test(name) ? Buffer.from(swap(String(body))) : body
+  }
+  if (names.some((n) => path.endsWith(n))) return null
+  if (path !== '/sw.js') return file(path)
+  // Each file's own mark, worked out afresh as a build would.
+  let out = swap(sw)
+  for (const m of out.matchAll(/\{[^{}]*?url:"([^"]+)"[^{}]*?\}/g))
+    out = out.replace(m[0], m[0].replace(/integrity:"[^"]+"/, `integrity:"${sha(await file(`/${m[1]}`))}"`).replace(/revision:"[^"]+"/, 'revision:"second"'))
+  return Buffer.from(out)
+}
 test.beforeEach(async ({ page }) => {
   version = 1
+  spreading = false
   server = createServer(async (req, res) => {
     const path = new URL(req.url!, 'http://x').pathname
     const file = path === '/' ? '/index.html' : path
     try {
-      const body = await readFile(`dist${file}`)
+      const wanted = version === 2 ? await second(file) : await readFile(`dist${file}`)
+      if (!wanted) throw new Error('gone')
+      const body = spreading && file.includes('SECOND') ? await second('/index.html') : wanted
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain', 'cache-control': 'no-cache' })
-      res.end(file === '/sw.js' ? `${body}\n// version ${version}` : body)
+      res.end(body)
     } catch {
       res.writeHead(404).end()
     }
@@ -56,4 +82,20 @@ test('it waits while something is open, then moves on the next return', async ({
   await page.getByRole('button', { name: 'Close' }).click()
   await returnToView(page)
   await expect.poll(() => sameVisit(page).catch(() => true)).toBe(false)
+})
+
+test('a new version that has not fully arrived changes nothing, and is taken once it has', async ({ page }) => {
+  version = 2
+  spreading = true
+  await returnToView(page)
+  await page.waitForTimeout(1500)
+  expect(await sameVisit(page)).toBe(true)
+  for (let i = 0; i < 2; i++) {
+    await page.reload()
+    await expect(page.locator('.open').first()).toBeVisible()
+  }
+  spreading = false
+  await returnToView(page)
+  await expect.poll(() => page.evaluate(() => !!document.querySelector('script[src*=SECOND]')).catch(() => false), { timeout: 10_000 }).toBe(true)
+  await expect(page.locator('.open').first()).toBeVisible()
 })
