@@ -12,13 +12,19 @@ aside {
   top: calc(var(--bar, 5.6rem) + 0.4rem);
   align-self: start;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 1.75rem;
+  gap: 1.1rem;
   /* Short enough to stay clear of the bar when the page is scrolled to its end. */
   max-height: calc(100dvh - var(--bar, 5.6rem) - 2rem);
-  padding: 0.2rem 0.25rem 1rem;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  padding: 0.2rem 0.25rem 0.3rem;
+  overflow: hidden auto;
+}
+/* Its scrollbar shows only while the mouse is there to use it. */
+@media (hover: hover) {
+  aside:not(:hover) {
+    scrollbar-color: transparent transparent;
+  }
 }
 aside h2 {
   margin-bottom: 0.4rem;
@@ -357,13 +363,45 @@ aside h2 {
 }
 
 /* Tasks beside the day */
-.todo-list .filter {
-  margin: 0 -0.25rem 0.5rem;
-}
 .todo-list h3 {
-  margin: 0.8rem 0 0.15rem;
+  margin: 0;
   color: var(--quiet);
   font-weight: 550;
+}
+.todo-list section + section {
+  margin-top: 0.8rem;
+}
+.fold h3 > :is(button, span) {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 36px;
+  color: inherit;
+  text-align: left;
+}
+.fold h3 button > span {
+  flex: 1;
+}
+.fold h3 span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fold h3 small {
+  flex: none;
+  font-weight: 400;
+}
+.fold h3 .icon {
+  flex: none;
+  width: 16px;
+  transition: transform var(--quick);
+}
+.fold h3 [aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+aside .todo-list .fold + .fold {
+  margin-top: 0;
+  border-top: 1px solid var(--stone);
 }
 .todo-list ul {
   padding: 0;
@@ -402,6 +440,28 @@ aside h2 {
   place-items: center;
   width: 40px;
   color: #746f67;
+}
+button.lead {
+  height: 40px;
+}
+/* A little closer together beside the day, where there is a mouse. */
+@media (hover: hover) {
+  aside .todo-body {
+    min-height: 36px;
+    padding-block: 0.3rem;
+  }
+  aside .todo > :is(.circle, .lead) {
+    height: 36px;
+  }
+}
+.lead[aria-checked='true'] {
+  color: var(--bronze);
+}
+@media (hover: hover) {
+  .fold h3 button:hover,
+  button.lead:hover {
+    color: var(--ink);
+  }
 }
 .lead .icon {
   width: 18px;

@@ -3,8 +3,7 @@ import type { Block } from '../../shared/records'
 import { addDays, formatDate, formatTime, weekday } from '../../shared/time'
 import { useBlockActions } from '../cards/BlockCard'
 import { earlyEnd } from '../data/blocks'
-import { useApp, usePhone, useWide } from '../ui/app'
-import { Swatch } from '../ui/fields'
+import { useApp, useWide } from '../ui/app'
 import { Icon } from '../ui/Icon'
 import { Bar } from '../ui/Shell'
 import { Planner, useDay } from './Planner'
@@ -40,7 +39,6 @@ export function Today() {
   const { now, date, goDay, open } = useApp()
   const isToday = date === now.date
   const wide = useWide()
-  const phone = usePhone()
   const asked = useAsked(date)
   const day = useDay(date)
   return (
@@ -50,11 +48,6 @@ export function Today() {
           <button type="button" className="icon-button" aria-label="Previous day" onClick={() => goDay(addDays(date, -1))}><Icon name="back" /></button>
           <button type="button" disabled={isToday} onClick={() => goDay(now.date)}>Today</button>
           <button type="button" className="icon-button" aria-label="Next day" onClick={() => goDay(addDays(date, 1))}><Icon name="next" /></button>
-          {!phone && (
-            <button type="button" className="day-type" title="Repeats, and dates to mark" onClick={() => open({ kind: 'day', date })}>
-              {day?.type ? <><Swatch hue={day.type.hue ?? 0} />{day.type.name}</> : 'Repeats'}
-            </button>
-          )}
           {!wide && asked && asked.total > 0 && (
             <button type="button" className="tally" data-done={asked.left ? undefined : ''} onClick={() => open({ kind: 'sheet', date })}>
               {asked.left ? `${asked.left} left` : 'All done'}

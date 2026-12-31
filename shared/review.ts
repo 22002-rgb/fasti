@@ -10,6 +10,8 @@ export interface Finished { label: string; times: number; minutes: number }
  */
 export function finishedTasks(
   activities: Activity[], blocks: Block[], from: string, to: string, dayOf: (at: number) => string,
+  /** The days each routine or project was ticked, with a block or without. */
+  kept: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): Finished[] {
   const known = new Map(activities.map((a) => [a.id, a]))
   const out = new Map<string, Finished>()
@@ -22,6 +24,11 @@ export function finishedTasks(
       const seen = out.get(id) ?? { label: known.get(id)!.title, times: 0, minutes: 0 }
       out.set(id, { ...seen, times: seen.times + 1, minutes: seen.minutes + min })
     }
+  }
+  for (const a of activities) {
+    const days = [...(kept.get(a.id) ?? [])].filter((d) => from <= d && d <= to).length
+    const seen = out.get(a.id)
+    if (days > (seen?.times ?? 0)) out.set(a.id, { label: a.title, minutes: 0, ...seen, times: days })
   }
   for (const a of activities) {
     if (a.doneAt === null || a.kind === 'routine' || out.has(a.id)) continue

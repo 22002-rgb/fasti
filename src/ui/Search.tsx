@@ -6,7 +6,7 @@ import { isShown } from '../../shared/records'
 import { padOf } from '../../shared/activities'
 import { notesText } from '../../shared/notes'
 import { addDays, dayLabel, formatTime } from '../../shared/time'
-import { useEditTask } from '../cards/ActivityCard'
+import { SIGN, useEditTask } from '../cards/ActivityCard'
 import { db } from '../data/db'
 import { loadPlan } from '../data/store'
 import { useApp, useRows, useTabs, useWhenReady } from './app'
@@ -48,7 +48,7 @@ export function Search({ onClose }: { onClose: () => void }) {
     const go = (hash: string) => () => (location.hash = hash)
     const places: Hit[] = [
       ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['goals', 'Goals', 'goals'],
-      ['days', 'Repeats', 'days'], ['review', 'Weekly review', 'review'], ['settings', 'Settings', 'settings'],
+      ['days', 'Repeats', 'days'], ['review', 'Review', 'review'], ['settings', 'Settings', 'settings'],
     ].map(([hash, label, icon]) => ({ key: hash, label, icon: icon as IconName, run: go(hash) }))
     if (!q) return [...places, ...(canUndo ? [{ key: 'undo', icon: 'undo' as const, label: 'Undo last change', run: () => void undoLast() }] : [])]
     const has = (...s: string[]) => s.some((x) => x.toLowerCase().includes(q))
@@ -61,7 +61,7 @@ export function Search({ onClose }: { onClose: () => void }) {
       .sort((a, b) => Number(a.doneAt !== null) - Number(b.doneAt !== null) || Number(!has(a.title)) - Number(!has(b.title)))
       .slice(0, 8)
       .map((a) => ({
-        key: a.id, icon: a.doneAt === null ? 'tasks' as const : 'check' as const, label: a.title,
+        key: a.id, icon: a.doneAt === null && a.kind !== 'task' ? SIGN[a.kind] : a.doneAt === null ? 'tasks' as const : 'check' as const, label: a.title,
         more: a.doneAt === null ? tabs.find((t) => t.id === a.tabId)?.name : 'Done',
         run: () => edit(a),
       })))
@@ -69,7 +69,7 @@ export function Search({ onClose }: { onClose: () => void }) {
       key: `${b.id} ${b.date}`, icon: 'today' as const, label: b.label, more: `${dayLabel(b.date, now.date)}, ${formatTime(b.startMin)}`,
       run: () => { goDay(b.date); open({ kind: 'block', id: b.id, date: b.date }) },
     })))
-    out.push(...goals.filter((g) => has(g.title, g.victory)).slice(0, 5).map((g) => ({
+    out.push(...goals.filter((g) => g.status !== 'retired' && has(g.title, g.victory)).slice(0, 5).map((g) => ({
       key: g.id, icon: 'goals' as const, label: g.title, more: g.status === 'won' ? 'Achieved' : 'Goal', run: go(`goals/${g.id}`),
     })))
     out.push(...events.filter((e) => has(e.title)).slice(0, 5).map((e) => ({

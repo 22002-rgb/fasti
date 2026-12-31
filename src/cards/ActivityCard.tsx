@@ -52,17 +52,23 @@ export function Star({ activity: a }: { activity: Activity }) {
   return <StarButton title={a.title} on={on} says={says} onPress={toggle} />
 }
 
-const SIGN = { task: 'check', routine: 'repeat', project: 'project' } as const
-/** The circle finishes a to-do. A routine or project stays on its list, so it shows what it is. */
-export function Lead({ activity: a, doneToday }: { activity: Activity; doneToday?: boolean }) {
+export const SIGN = { task: 'check', routine: 'repeat', project: 'project' } as const
+/**
+ * The circle finishes a to-do. A routine or project stays on its list, so it always shows what it is,
+ * and beside a day it can be pressed to tick it for that day.
+ */
+export function Lead({ activity: a, doneToday, onDay }: { activity: Activity; doneToday?: boolean; onDay?: () => void }) {
   const finish = useFinish()
   if (a.kind === 'task' || a.doneAt !== null)
     return <Tick label={a.title} done={a.doneAt !== null} onToggle={() => void finish(a, a.doneAt === null)} />
-  return (
-    <span className="lead" title={doneToday ? 'Done today' : KINDS.find((k) => k.value === a.kind)!.label}>
-      <Icon name={doneToday ? 'check' : SIGN[a.kind]} />
-    </span>
-  )
+  const sign = <Icon name={doneToday ? 'check' : SIGN[a.kind]} />
+  const label = KINDS.find((k) => k.value === a.kind)!.label
+  return onDay ? (
+    <button
+      type="button" role="checkbox" className="lead" aria-checked={!!doneToday} aria-label={`${a.title} done`}
+      title={doneToday ? 'Done for the day' : `${label}. Press once done for the day`} onClick={onDay}
+    >{sign}</button>
+  ) : <span className="lead" title={doneToday ? 'Done for the day' : label}>{sign}</span>
 }
 
 /** What a project has taken so far. */

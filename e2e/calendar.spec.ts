@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 test.skip(({ isMobile }) => isMobile)
 // A Tuesday morning.
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { localStorage['fasti-open'] ??= '{"must":true,"should":true,"planned":true}' })
   await page.clock.install({ time: new Date('2027-03-02T09:20:00+01:00') })
   await page.goto('/')
   await expect(page.locator('.open').first()).toBeVisible()
@@ -56,7 +57,8 @@ test('a block is dragged to another day, and undone', async ({ page }) => {
 
 test('a block from a repeat moves for that week alone, without asking', async ({ page }) => {
   await add(page, 'Gym 11am 1h')
-  await page.getByRole('button', { name: 'Repeats', exact: true }).click()
+  await page.goto('/#calendar')
+  await page.getByRole('button', { name: 'Tuesday 2 March', exact: true }).click()
   await type(page.locator('.panel').getByLabel('Save this day as a repeat'), 'Gym day')
   await page.keyboard.press('Escape')
   await page.goto('/#days')

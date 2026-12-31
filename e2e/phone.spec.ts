@@ -51,6 +51,19 @@ test('what is left of the day is ticked from it', async ({ page }) => {
   await page.locator('.panel').getByRole('checkbox', { name: 'Essay done' }).click()
   await expect(page.locator('.tally')).toHaveText('All done')
 })
+test('what is on and what is next can both be read', async ({ page }) => {
+  await add(page, 'Call the dentist about the appointment 10pm 30m')
+  const line = page.locator('.now-next')
+  const width = (await line.locator('button').last().boundingBox())!.width
+  expect(width).toBeGreaterThan(60)
+  await expect(line).toContainText('10pm')
+  // Beside "Finish early", the name of what is on now still has its room.
+  await add(page, 'Work today 9am 2h')
+  await expect(line).toContainText('Finish early')
+  const name = line.getByRole('button', { name: 'Work' })
+  expect(await name.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  expect(await line.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+})
 test('nothing is wider than the screen', async ({ page }) => {
   await add(page, 'A very long name for a block that goes on and on 10am 1h')
   for (const name of ['today', 'settings']) {
