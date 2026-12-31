@@ -95,6 +95,12 @@ describe('review', () => {
       { label: 'Gym', times: 2, minutes: 120 }, { label: 'Form', times: 1, minutes: 15 }, { label: 'Report', times: 1, minutes: 0 },
     ])
   })
+  it('counts a routine or project ticked for a day without a block', () => {
+    const kept = new Map([['Piano', new Set(['2027-03-02', '2027-03-04', '2027-03-09'])], ['Gym', new Set(['2027-03-02'])]])
+    expect(finishedTasks([act('Piano', { kind: 'routine' }), act('Gym', { kind: 'routine' })], [
+      block('Gym', { activityId: 'Gym', done: true, date: '2027-03-02' }),
+    ], '2027-03-01', '2027-03-07', day, kept)).toEqual([{ label: 'Gym', times: 1, minutes: 60 }, { label: 'Piano', times: 2, minutes: 0 }])
+  })
   it('lists what is left, unless it already has a block to come', () => {
     expect(stillOpen([
       act('Tax'), act('Gym', { kind: 'routine' }), act('Essay', { dueDate: '2027-03-04' }), act('Ads', { kind: 'project' }),

@@ -4,7 +4,7 @@ import { formatDate, formatTime, shortDate } from '../../shared/time'
 import { useDays } from '../calendar/useDays'
 import { copyItems, newType, setDays } from '../data/days'
 import { change } from '../data/store'
-import { useApp, usePage, useRows } from '../ui/app'
+import { useApp, useRows } from '../ui/app'
 import { AddLine, Choice, Panel, Segments, Swatch } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { DayBox } from '../ui/typed'
@@ -41,22 +41,18 @@ function MarkForm({ date }: { date: string }) {
 /** Everything about one day: what is on it, what repeats there, and any date to mark. */
 export function DayCard({ date, onClose }: { date: string; onClose: () => void }) {
   const { run, goDay, open, add, now } = useApp()
-  const { page } = usePage()
   const day = useDays(date, date).find((d) => d.date === date)
   const templates = useRows('templates') ?? []
   if (!day) return null
-  const elsewhere = page !== 'today'
   return (
     <Panel title={formatDate(date)} onClose={onClose}>
       <div className="form">
-        {elsewhere && (
-          <div className="pair">
-            <button type="button" className="primary" onClick={() => add({ due: date })}>Add</button>
-            <button type="button" onClick={() => goDay(date)}>Open day</button>
-          </div>
-        )}
+        <div className="pair">
+          <button type="button" className="primary" onClick={() => add({ due: date })}>Add</button>
+          <button type="button" onClick={() => goDay(date)}>Open day</button>
+        </div>
         {day.clashes.map((c) => <p key={c.id} role="alert">No room for {c.label} at {formatTime(c.startMin)}: another block is there.</p>)}
-        {(day.events.length > 0 || (elsewhere && (day.campaigns.length || day.due.length || day.blocks.length) > 0)) && (
+        {day.events.length + day.campaigns.length + day.due.length + day.blocks.length > 0 && (
           <ul className="lines">
             {day.events.map((e) => (
               <li key={e.id}>
@@ -64,13 +60,9 @@ export function DayCard({ date, onClose }: { date: string; onClose: () => void }
                 <button type="button" className="icon-button" aria-label={`Remove ${e.title}`} onClick={() => void run(change(`Removed ${e.title}`, null, (tx) => tx.remove('events', e.id)))}><Icon name="close" /></button>
               </li>
             ))}
-            {elsewhere && (
-              <>
-                {day.campaigns.map((c) => <li key={c.id}><a className="link" href="#goals">{c.title} <small>goal deadline</small></a></li>)}
-                {day.due.map((a) => <li key={a.id}><button type="button" className="link" onClick={() => open({ kind: 'activity', id: a.id })}>{a.title} <small>due</small></button></li>)}
-                {day.blocks.map((b) => <li key={b.id}><button type="button" className="link" onClick={() => open({ kind: 'block', id: b.id, date })}>{b.label} <small>{formatTime(b.startMin)}</small></button></li>)}
-              </>
-            )}
+            {day.campaigns.map((c) => <li key={c.id}><a className="link" href="#goals">{c.title} <small>goal deadline</small></a></li>)}
+            {day.due.map((a) => <li key={a.id}><button type="button" className="link" onClick={() => open({ kind: 'activity', id: a.id })}>{a.title} <small>due</small></button></li>)}
+            {day.blocks.map((b) => <li key={b.id}><button type="button" className="link" onClick={() => open({ kind: 'block', id: b.id, date })}>{b.label} <small>{formatTime(b.startMin)}</small></button></li>)}
           </ul>
         )}
         {templates.length > 0 ? (

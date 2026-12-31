@@ -342,14 +342,6 @@ main.day-types > * + * {
 .rules .key {
   margin-top: 0.6rem;
 }
-.drag-list {
-  margin-top: 0.4rem;
-  padding: 0;
-  list-style: none;
-}
-.drag-list .todo {
-  margin: 0;
-}
 .type-box .card-foot button {
   color: var(--quiet);
   font-size: var(--small);
@@ -580,7 +572,8 @@ main.goals > .goal-form {
 /* Review */
 .review {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Side by side only while a week of ticks fits beside a name. */
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   align-items: start;
   gap: 1.25rem;
 }

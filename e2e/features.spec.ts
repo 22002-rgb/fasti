@@ -4,6 +4,8 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 test.skip(({ isMobile }) => isMobile)
 // A Tuesday morning.
 test.beforeEach(async ({ page }) => {
+  // Lists beside the day start open here. How they fold is tested by itself.
+  await page.addInitScript(() => { localStorage['fasti-open'] ??= '{"must":true,"should":true,"projects":true,"planned":true}' })
   await page.clock.install({ time: new Date('2027-03-02T09:20:00+01:00') })
   await page.goto('/')
   await expect(page.locator('.open').first()).toBeVisible()
@@ -84,7 +86,7 @@ test('routines and projects stay on their lists when planned', async ({ page }) 
   await expect(list(page).getByRole('region', { name: 'Routines' })).toContainText('Piano')
   await expect(list(page).getByRole('region', { name: 'Projects' })).toContainText('Google ads')
   await expect(list(page).getByRole('region', { name: 'Planned' })).toHaveCount(0)
-  await page.getByRole('checkbox', { name: 'Google ads done' }).click()
+  await page.locator('.block').getByRole('checkbox', { name: 'Google ads done' }).click()
   await list(page).locator('.todo-body', { hasText: 'Google ads' }).click()
   await expect(page.locator('.panel')).toContainText('1 session so far, 15m')
 })
@@ -451,7 +453,10 @@ test('there is a list for each type, changed only in Tasks', async ({ page }) =>
 
 test('a day is saved as a repeat, and days are set by typing', async ({ page }) => {
   await add(page, 'Walk 10am 1h')
-  await page.getByRole('button', { name: 'Repeats', exact: true }).click()
+  // Today is for the day itself: a repeat is set from the Calendar.
+  await expect(page.getByRole('button', { name: 'Repeats' })).toHaveCount(0)
+  await go(page, 'Calendar')
+  await page.getByRole('button', { name: 'Tuesday 2 March', exact: true }).click()
   await type(page.locator('.panel').getByLabel('Save this day as a repeat'), 'Rest day')
   await page.keyboard.press('Escape')
   await go(page, 'Repeats')
@@ -472,8 +477,11 @@ test('a day is saved as a repeat, and days are set by typing', async ({ page }) 
   // One day is changed from the day itself.
   await page.goto('/#today/2027-03-06')
   await expect(block(page, 'Walk')).toBeVisible()
-  await page.getByRole('button', { name: 'Rest day' }).click()
+  await page.goto('/#calendar/week/2027-03-06')
+  await page.getByRole('button', { name: 'Saturday 6 March', exact: true }).click()
   await page.getByRole('group', { name: 'Repeat' }).getByRole('button', { name: 'Plain' }).click()
+  await page.goto('/#today/2027-03-06')
+  await expect(page.locator('.open').first()).toBeVisible()
   await expect(page.locator('.block')).toHaveCount(0)
   await undo(page)
   await expect(block(page, 'Walk')).toBeVisible()

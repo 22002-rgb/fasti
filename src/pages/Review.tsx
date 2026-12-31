@@ -36,7 +36,7 @@ export function Review() {
   const blocks = days.flatMap((d) => d.blocks)
   const most = Math.max(60, ...days.map((d) => d.minutes))
   const total = days.reduce((n, d) => n + d.minutes, 0)
-  const done = finishedTasks(activities, blocks, week, end, dayOf)
+  const done = finishedTasks(activities, blocks, week, end, dayOf, daily?.kept)
   // Each habit and starred routine, with the days it was kept that week and how many it was for.
   const each = (daily ? [
     ...daily.vows.filter((v) => v.active).map((v) => ({ id: v.id, title: v.name, times: 7, asked: (d: string) => (v.since ?? '') <= d })),

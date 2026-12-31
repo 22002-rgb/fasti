@@ -21,6 +21,10 @@
   color: var(--ink);
   background: var(--paper);
   accent-color: var(--ink);
+  scrollbar-color: var(--edge) transparent;
+}
+:is(aside, .panel, .search ul, .rich) {
+  scrollbar-width: thin;
 }
 @media (min-width: 900px) {
   html {
@@ -164,7 +168,7 @@ button.primary:disabled {
   color: var(--ink);
   font-size: var(--body);
 }
-:is(.panel, .box) button:not(.primary, .icon-button, .quiet, .link, .circle, .mark, .todo-body, [role='option'], .star-line, .tools button, .name, .pick-day) {
+:is(.panel, .box) button:not(.primary, .icon-button, .quiet, .link, .circle, .lead, .mark, .todo-body, [role='option'], .star-line, .tools button, .name, .pick-day) {
   min-height: 38px;
   padding: 0 0.8rem;
   border: 1px solid var(--edge);
@@ -368,6 +372,13 @@ button.primary:disabled {
   visibility: hidden;
   pointer-events: none;
   transition: opacity var(--quick);
+}
+/* The last in a row opens towards the middle, so it is never cut off. */
+:is(.trio, .given) > :nth-child(3n) .hint,
+.pair > :nth-child(2n) .hint,
+[data-centred] .given > :nth-child(4) .hint {
+  right: 0;
+  left: auto;
 }
 .typed-box:focus-within > .hint {
   opacity: 1;

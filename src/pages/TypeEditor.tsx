@@ -8,7 +8,9 @@ import { deleteType, newType, copyItems, saveType } from '../data/days'
 import { DEFAULT_HOURS, getHours } from '../data/prefs'
 import { Timeline } from '../plan/Timeline'
 import { useBlockDrag } from '../plan/useBlockDrag'
-import { useApp, useRows } from '../ui/app'
+import { Lead } from '../cards/ActivityCard'
+import { useApp, useRows, useTabs } from '../ui/app'
+import { Fold } from '../ui/Fold'
 import { DeleteButton, Panel, SavedText } from '../ui/fields'
 import { Icon } from '../ui/Icon'
 import { Bar } from '../ui/Shell'
@@ -27,6 +29,7 @@ export function TypeEditor({ type: t }: { type: Template }) {
   const activities = (saved ?? []).filter((a) => a.doneAt === null)
   const inside = insideAny(activities)
   const routines = activities.filter((a) => a.kind === 'routine' && !inside.has(a.id)).sort((a, b) => a.title.localeCompare(b.title))
+  const lists = (useTabs() ?? []).map((tab) => ({ tab, rows: routines.filter((a) => a.tabId === tab.id) })).filter((l) => l.rows.length)
   const hours = useLiveQuery(getHours) ?? DEFAULT_HOURS
   const [openId, setOpen] = useState<string | null>(null)
   const [drawn, setDrawn] = useState<Slot | null>(null)
@@ -82,14 +85,15 @@ export function TypeEditor({ type: t }: { type: Template }) {
           />
         </div>
         <aside>
-          <section aria-label="Routines">
-            <h2>Routines</h2>
-            <p className="key">Drag them onto the day. For anything else, press an empty time.</p>
-            <ul className="drag-list">
-              {routines.map((a) => {
+          <section aria-label="Tasks">
+            <h2>Tasks</h2>
+            <p className="key">Drag a routine onto the day. For anything else, press an empty time.</p>
+            <div className="todo-list">
+              {lists.map(({ tab, rows }) => <Fold key={tab.id} id={`repeat ${tab.id}`} name={tab.name} items={rows} few={0} startOpen>{(a) => {
                 const on = t.items.filter((i) => i.activityId === a.id)
                 return (
                   <li key={a.id} className="todo" data-quiet={on.length ? '' : undefined}>
+                    <Lead activity={a} />
                     <button
                       type="button" className="todo-body" onContextMenu={(e) => e.preventDefault()}
                       onPointerDown={(e: PointerEvent<HTMLElement>) => dragging.begin(e, { id: a.id, label: a.title, startMin: null, lengthMin: landsAt(a, all) }, 'move')}
@@ -101,8 +105,8 @@ export function TypeEditor({ type: t }: { type: Template }) {
                     ><span>{a.title}</span>{on.length > 0 && <small>{formatLength(on.reduce((n, i) => n + i.lengthMin, 0))}</small>}</button>
                   </li>
                 )
-              })}
-            </ul>
+              }}</Fold>)}
+            </div>
             {!routines.length && <p className="key">No routines yet. <a href="#tasks">Add some in Tasks</a></p>}
           </section>
           <section aria-label="This repeat" className="box type-box">

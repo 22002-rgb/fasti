@@ -3,7 +3,7 @@
   position: fixed;
   z-index: 30;
   padding: 1rem;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   background: var(--paper);
   outline: 0;
@@ -185,9 +185,6 @@
 .task-view .quiet {
   margin-left: -0.25rem !important;
 }
-.card-title .star {
-  margin-right: -0.4rem;
-}
 .card-title h2 {
   overflow-wrap: anywhere;
   font-size: 1.0625rem;
@@ -251,6 +248,7 @@
   color: var(--quiet);
 }
 .search li span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

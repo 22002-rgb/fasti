@@ -123,7 +123,7 @@ function Painter({ types }: { types: Template[] }) {
           <div className="chips">
             {usual.map(([name, e]) => <button key={name} type="button" aria-pressed={same(e)} onClick={() => setEvery(e)}>{name}</button>)}
             <Typed<Every>
-              label="Any other rhythm" hideLabel placeholder="Every…" hint="such as every 3 weeks, 10 days or 2 months" on={!!typedEvery}
+              label="Any other rhythm" hideLabel placeholder="Every…" hint="such as every 3 weeks or 10 days" on={!!typedEvery}
               value={typedEvery} show={everyLabel} read={readEvery} onChange={(e) => setEvery(e)} optional
             />
           </div>
@@ -215,7 +215,7 @@ function PickMonth(p: {
               data-hue={type ? type.hue ?? 0 : undefined} data-today={flag(d === now.date)} data-next={flag(p.next(d))}
               // A press is handled as it goes down, so this is only for the keyboard.
               onClick={(e) => e.detail === 0 && toggle([d])}
-            >{Number(d.slice(8))}{type && <small aria-hidden="true">{type.name.replace(/\s+day$/i, '')}</small>}</button>
+            >{Number(d.slice(8))}{type && <small aria-hidden="true">{type.name.split(/\s+/)[0]}</small>}</button>
           )
         })}
       </div>

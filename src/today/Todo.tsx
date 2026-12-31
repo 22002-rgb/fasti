@@ -1,13 +1,14 @@
-import { type PointerEvent, useMemo, useState } from 'react'
+import { type PointerEvent, useMemo } from 'react'
 import type { Star } from '../../shared/daily'
 import { dueOf, starredFirst, todoGroups } from '../../shared/activities'
 import type { Activity, Block } from '../../shared/records'
 import { byId, holds, landsAt, membersOf } from '../../shared/groups'
 import { DAY_NAMES, dayLabel, formatTime, weekday } from '../../shared/time'
-import { Due, Lead, Tick } from '../cards/ActivityCard'
+import { Due, Lead } from '../cards/ActivityCard'
 import { setKept } from '../data/daily'
 import type { useBlockDrag } from '../plan/useBlockDrag'
 import { useApp, useRows, useTabs } from '../ui/app'
+import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
 import { habitsOn, Habits } from './Habits'
 import { type Stars, useAhead, useStars, withAhead } from './useDaily'
@@ -25,8 +26,8 @@ const useTasksById = () => {
 }
 
 /** What to say beside a task: how it stands, then when it is planned or due. */
-function Beside({ activity: a, block, star }: { activity: Activity; block?: Block; star: Star | null }) {
-  const { now, date } = useApp()
+function Beside({ activity: a, date, block, star }: { activity: Activity; date: string; block?: Block; star: Star | null }) {
+  const { now } = useApp()
   const due = dueOf(a)
   const inside = membersOf(a, useTasksById()).filter((m) => m.doneAt === null).length
   return (
@@ -42,15 +43,15 @@ function Beside({ activity: a, block, star }: { activity: Activity; block?: Bloc
 }
 
 /** Drag it onto the day, tick it, or press it to see its notes. Changing it happens in Tasks. */
-function Row(p: { activity: Activity; block?: Block; planned?: boolean; star: Star | null; dragging?: Dragging }) {
-  const { open, run, date, now } = useApp()
-  const { activity: a, block, star } = p
+function Row(p: { activity: Activity; date: string; block?: Block; planned?: boolean; star: Star | null; stars: Stars; dragging?: Dragging }) {
+  const { open, run, now } = useApp()
+  const { activity: a, date, block, star } = p
   const all = useTasksById()
-  // A starred routine or project can be ticked for the day without ever having had a time.
-  const daily = star && a.kind !== 'task' && date <= now.date
+  // A routine or project can be ticked for the day without ever having had a time.
+  const kept = a.kind !== 'task' && !!p.stars.daily.kept.get(a.id)?.has(date)
   return (
-    <li className="todo" data-quiet={p.planned || block?.done || star?.kept ? '' : undefined}>
-      {daily ? <Tick label={a.title} done={star.kept} onToggle={() => void run(setKept(a, date, !star.kept))} /> : <Lead activity={a} doneToday={block?.done} />}
+    <li className="todo" data-quiet={p.planned || kept ? '' : undefined}>
+      <Lead activity={a} doneToday={kept} onDay={date <= now.date ? () => void run(setKept(a, date, !kept)) : undefined} />
       <button
         type="button"
         className="todo-body"
@@ -60,13 +61,16 @@ function Row(p: { activity: Activity; block?: Block; planned?: boolean; star: St
         onContextMenu={(e) => e.preventDefault()}
       >
         <span>{a.title}</span>
-        <Beside activity={a} block={block} star={star} />
+        <Beside activity={a} date={date} block={block} star={star} />
       </button>
     </li>
   )
 }
 
-/** Everything that could fill the day, by type, what is starred first. */
+/** How many starred tasks a list shows while it is shut. */
+const FEW = 3
+
+/** Everything that could fill the day, list by list: what is starred, then the rest once a list is opened. */
 export function Todo(p: {
   blocks: Block[]; date: string; minute: number
   /** Every day in view, when that is more than one. */
@@ -76,37 +80,31 @@ export function Todo(p: {
   const tabs = useTabs() ?? []
   const activities = useRows('activities')
   const stars = useStars()
+  const { now } = useApp()
   const dates = p.dates ?? [p.date]
   // Something already given a time on another day is not offered again.
   const all = withAhead(p.blocks, dates, useAhead())
-  const [chosen, setChosen] = useState<string | null>(null)
-  const tab = tabs.find((t) => t.id === chosen)
   if (!activities || !stars) return null
   const at = new Map(activities.map((a) => [a.id, standing(stars, a, dates)]))
   const first = new Set(activities.filter((a) => at.get(a.id) && !at.get(a.id)!.met).map((a) => a.id))
-  const shown = tab ? activities.filter((a) => a.tabId === tab.id) : activities
-  const { lists, planned } = todoGroups(shown, tabs, all, p.date, p.minute, first)
+  const { lists, planned } = todoGroups(activities, tabs, all, p.date, p.minute, first)
   // What stays on its list says when it next comes up.
   const next = (a: Activity) => p.blocks.find((b) => holds(b, a.id) && !b.done) ?? p.blocks.find((b) => holds(b, a.id))
   return (
     <div className="todo-list">
-      <div className="filter" role="group" aria-label="Show">
-        <button type="button" aria-pressed={!tab} onClick={() => setChosen(null)}>All</button>
-        {tabs.map((t) => (
-          <button key={t.id} type="button" aria-pressed={tab?.id === t.id} onClick={() => setChosen(t.id)}>{t.name}</button>
-        ))}
-      </div>
-      {lists.map((l) => (
-        <section key={l.tab.id} aria-label={l.tab.name}>
-          <h3>{l.tab.name}</h3>
-          <ul>{l.rows.map((a) => <Row key={a.id} activity={a} block={next(a)} star={at.get(a.id) ?? null} dragging={p.dragging} />)}</ul>
-        </section>
-      ))}
+      {lists.map(({ tab, rows }) => {
+        const few = Math.min(FEW, rows.filter((a) => first.has(a.id)).length)
+        const due = rows.slice(few).filter((a) => (dueOf(a) ?? '9') <= now.date).length
+        return (
+          <Fold key={tab.id} id={tab.id} name={tab.name} items={rows} few={few} alert={due ? `${due} due` : undefined}>
+            {(a) => <Row key={a.id} activity={a} date={p.date} block={next(a)} star={at.get(a.id) ?? null} stars={stars} dragging={p.dragging} />}
+          </Fold>
+        )
+      })}
       {planned.length > 0 && (
-        <section aria-label="Planned">
-          <h3>Planned</h3>
-          <ul>{planned.map(({ activity, block }) => <Row key={activity.id} activity={activity} block={block} planned star={null} dragging={p.dragging} />)}</ul>
-        </section>
+        <Fold id="planned" name="Planned" items={planned} few={0}>
+          {({ activity: a, block }) => <Row key={a.id} activity={a} date={p.date} block={block} planned star={null} stars={stars} dragging={p.dragging} />}
+        </Fold>
       )}
       {!lists.length && !planned.length && <p className="key">Nothing waiting. <a href="#tasks">Open Tasks</a></p>}
     </div>
@@ -137,7 +135,7 @@ export function DaySheet({ date, blocks }: { date: string; blocks: Block[] }) {
           {tabs.map((t) => [t, starred.filter((a) => a.tabId === t.id)] as const).filter(([, rows]) => rows.length).map(([t, rows]) => (
             <section key={t.id} aria-label={t.name}>
               <h3>{t.name}</h3>
-              <ul>{rows.map((a) => <Row key={a.id} activity={a} block={blocks.find((b) => holds(b, a.id))} star={stars.on(a, date)} />)}</ul>
+              <ul>{rows.map((a) => <Row key={a.id} activity={a} date={date} block={blocks.find((b) => holds(b, a.id))} star={stars.on(a, date)} stars={stars} />)}</ul>
             </section>
           ))}
         </section>
