@@ -6,7 +6,7 @@ import { useBlockActions } from '../cards/BlockCard'
 import { DEFAULT_HOURS, getHours } from '../data/prefs'
 import { Timeline } from '../plan/Timeline'
 import { useBlockDrag } from '../plan/useBlockDrag'
-import { PlaceAll, Todo } from '../today/Todo'
+import { Todo } from '../today/Todo'
 import { useApp, useRows } from '../ui/app'
 import { Swatch } from '../ui/fields'
 import { Marks } from './Marks'
@@ -79,7 +79,7 @@ export function Week({ days }: { days: Day[] }) {
         </div>
         <aside>
           <section aria-label="Tasks">
-            <h2>Tasks <PlaceAll dates={ahead} blocks={blocks} /></h2>
+            <h2>Tasks</h2>
             <Todo blocks={blocks.filter((b) => b.date >= now.date)} date={now.date} dates={ahead.length ? ahead : undefined} minute={now.minute} dragging={dragging} />
           </section>
         </aside>

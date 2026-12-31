@@ -1,7 +1,10 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Rich } from './Rich'
 
-const load = () => import('./Editor')
+/** The editor may be gone if a new version has arrived since this page opened. Notes can then still be read. */
+const load = () => import('./Editor').catch(() => ({
+  default: ({ value }: NotesProps) => <div className="editor-wait"><Rich text={value} /><p className="key">Fasti has been updated. Reload to change these notes.</p></div>,
+}))
 const Editor = lazy(load)
 
 export interface NotesProps {

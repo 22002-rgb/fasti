@@ -7,7 +7,7 @@ import { undo, type UndoStep } from '../data/store'
 import { syncSoon } from '../data/sync'
 import { WIDE } from './Panel'
 
-export const PAGES = ['today', 'calendar', 'tasks', 'reading', 'goals', 'days', 'review', 'settings'] as const
+export const PAGES = ['today', 'calendar', 'tasks', 'goals', 'days', 'review', 'settings'] as const
 export type Page = (typeof PAGES)[number]
 /** Addresses from before the redesign, which may be bookmarked or in an old notification. */
 const OLD: Record<string, Page> = {

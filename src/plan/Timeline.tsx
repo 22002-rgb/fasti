@@ -1,11 +1,12 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { endOf, gaps, type Range, type Slot } from '../../shared/layout'
-import type { Block } from '../../shared/records'
+import type { Block, Part } from '../../shared/records'
 import { formatDate, formatLength, formatTime, SNAP } from '../../shared/time'
 import { justDismissed, WIDE } from '../ui/Panel'
 import { Tick } from '../cards/ActivityCard'
 import type { Draft } from '../ui/app'
 import { Icon } from '../ui/Icon'
+import { Inside, showsInside } from './Inside'
 import type { Column, useBlockDrag } from './useBlockDrag'
 
 interface Props {
@@ -21,6 +22,9 @@ interface Props {
   onPick: (date: string, slot: Slot, gap: Range) => void
   /** Left out where blocks are only planned, not done. */
   onToggleDone?: (block: Block) => void
+  /** What is inside a group, put in another order or given other shares of its time. */
+  onParts?: (block: Block, parts: Part[]) => void
+  onTickPart?: (block: Block, part: Part) => void
 }
 
 const minuteNow = (now: Props['now']) => Math.ceil(now.minute / SNAP) * SNAP
@@ -173,12 +177,14 @@ function Lane(p: Props & { column: Column }) {
           const slot = dragged?.shown ?? giving ?? b
           const told = dragged?.landing ?? slot
           const faded = !b.done && (past || (now !== null && endOf(b) <= now))
+          const inside = !many && !!p.onParts && showsInside(b.parts, slot.lengthMin, pxPerMin)
           const size = slot.lengthMin <= 15 ? 'tiny' : slot.lengthMin < 45 ? 'short' : 'full'
           return (
             <div
               key={b.id}
               className="block"
               data-size={size}
+              data-group={inside ? '' : undefined}
               data-done={b.done ? '' : undefined}
               data-faded={faded ? '' : undefined}
               data-selected={p.selectedId === b.id ? '' : undefined}
@@ -191,7 +197,8 @@ function Lane(p: Props & { column: Column }) {
                 className="body"
                 onPointerDown={(e) => begin(e, b, 'move')}
                 onClick={() => !suppressClick.current && p.onOpen(b)}
-                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${(b.remind ?? -1) >= 0 ? ', reminder on' : ''}. Open`}
+                aria-label={`${b.label}, ${formatTime(b.startMin)} to ${formatTime(endOf(b))}${on}${(b.remind ?? -1) >= 0 ? ', reminder on' : ''}${b.parts ? `, with ${b.parts.map((x) => x.label).join(', ')}` : ''}. Open`}
+                title={b.parts && !inside ? b.parts.map((x) => x.label).join(', ') : undefined}
               >
                 <span className="label">{b.label}</span>
                 <span className="when">
@@ -201,6 +208,13 @@ function Lane(p: Props & { column: Column }) {
                   {(b.remind ?? -1) >= 0 && <Icon name="bell" />}
                 </span>
               </button>
+              {inside && (
+                <Inside
+                  block={b} lengthMin={slot.lengthMin} pxPerMin={(slot.lengthMin * pxPerMin - 4) / slot.lengthMin}
+                  onOpen={() => p.onOpen(b)} onParts={(parts) => p.onParts!(b, parts)}
+                  onTick={p.onTickPart && ((x) => p.onTickPart!(b, x))}
+                />
+              )}
               {p.onToggleDone && <Tick label={b.label} done={b.done} onToggle={() => p.onToggleDone!(b)} />}
               <div className="handle start" onPointerDown={(e) => begin(e, b, 'start')} />
               <div className="handle end" onPointerDown={(e) => begin(e, b, 'end')} />

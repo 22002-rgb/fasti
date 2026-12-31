@@ -5,7 +5,6 @@ import type { UndoStep } from './data/store'
 import { startSync } from './data/sync'
 import { Days } from './pages/Days'
 import { Goals } from './pages/Goals'
-import { Reading } from './pages/Reading'
 import { Review } from './pages/Review'
 import { Settings } from './pages/Settings'
 import { Tasks } from './pages/Tasks'
@@ -18,7 +17,7 @@ import { startUpdates } from './ui/update'
 import { useNow } from './ui/useNow'
 
 const SCREENS = {
-  today: Today, calendar: Calendar, tasks: Tasks, reading: Reading, goals: Goals, days: Days, review: Review, settings: Settings,
+  today: Today, calendar: Calendar, tasks: Tasks, goals: Goals, days: Days, review: Review, settings: Settings,
 }
 type Over = { kind: 'card'; card: CardRef } | { kind: 'add'; from: Adding; key: number } | { kind: 'search' } | null
 

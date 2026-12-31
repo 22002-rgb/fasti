@@ -6,7 +6,6 @@ import {
 import {
   type Activity, type Block, type Checkin, type Pref, type SyncRecord, type SyncRequest, type SyncResponse, TABLES, type Vow,
 } from '../shared/records'
-import { booksOf, withBlocks } from '../shared/books'
 import { type Daily, dayTick, keptDays } from '../shared/daily'
 import { dayTypesOf } from '../shared/daytypes'
 import { type Plan, resolveDay } from '../shared/ordo'
@@ -282,7 +281,7 @@ export class Store extends DurableObject<Env> {
     const moved = validZone(req.timeZone) && req.timeZone !== this.meta('timeZone')
     if (moved) this.setMeta('timeZone', req.timeZone)
     // Goals and the hours shown never change what is due.
-    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || /^(rule\||kind\||book\||remind$|daily$)/.test(c.data.id))))
+    if (moved || req.changes.some((c) => c.table !== 'campaigns' && (c.table !== 'prefs' || /^(rule\||kind\||remind$|daily$)/.test(c.data.id))))
       await this.schedule()
 
     const rows = this.rows<{ tbl: string; rev: number; data: string }>(
@@ -386,13 +385,11 @@ export class Store extends DurableObject<Env> {
     const plan: Plan = { cycles: this.table('cycles'), templates: this.table('templates'), types: dayTypesOf(prefs) }
     const blocks = dates.flatMap((d) => resolveDay(d, saved.filter((b) => b.date === d), plan).blocks)
     const activities = this.table<Activity>('activities').filter((a) => a.star)
-    const books = booksOf(prefs).filter((b) => b.shelf === 'now')
-    // A project starred some days ago may have been done since, and a book is read over many days.
-    const since = [mondayOf(span[0]), ...activities.filter((a) => a.kind === 'project').map((a) => a.star!), ...books.map((b) => b.startedOn ?? span[0])].sort()[0]
-    const past = this.dated<Block>('blocks', since, span[1])
+    // A project starred some days ago may have been done since.
+    const since = [mondayOf(span[0]), ...activities.filter((a) => a.kind === 'project').map((a) => a.star!)].sort()[0]
     const daily: Daily = {
       vows: this.table<Vow>('vows'), activities, dayOf: (at: number) => dayIn(zone, at),
-      kept: keptDays(this.dated('checkins', since, span[1]), past), books: withBlocks(books, past),
+      kept: keptDays(this.dated('checkins', since, span[1]), this.dated<Block>('blocks', since, span[1])),
     }
     return [
       ...dailyNotices(daily, zone, from, to, minutes(DAILY_PREF, DAILY_TIME)),

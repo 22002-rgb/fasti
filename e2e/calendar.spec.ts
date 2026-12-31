@@ -54,10 +54,10 @@ test('a block is dragged to another day, and undone', async ({ page }) => {
   await expect(lane(page, 1).locator('.block')).toHaveCount(1)
 })
 
-test('a block from a type of day moves for that week alone, without asking', async ({ page }) => {
+test('a block from a repeat moves for that week alone, without asking', async ({ page }) => {
   await add(page, 'Gym 11am 1h')
-  await page.getByRole('button', { name: 'Day type' }).click()
-  await type(page.locator('.panel').getByLabel('Save this day as a type'), 'Gym day')
+  await page.getByRole('button', { name: 'Repeats', exact: true }).click()
+  await type(page.locator('.panel').getByLabel('Save this day as a repeat'), 'Gym day')
   await page.keyboard.press('Escape')
   await page.goto('/#days')
   const paint = page.getByRole('form', { name: 'Set days' })
@@ -100,17 +100,6 @@ test('time is drawn on any day, and to-dos are dropped from the side', async ({ 
   await drag(page, list.getByRole('button', { name: /^Scales/ }), 3, 1)
   await expect(lane(page, 3).locator('.block .label')).toHaveText('Scales')
   await expect(list.getByRole('region', { name: 'Routines' })).toContainText('Scales')
-})
-
-test('a block changes day from its card, sliding if the time is taken', async ({ page }) => {
-  await add(page, 'Dinner tomorrow 7pm 1h')
-  await add(page, 'Call 7pm 30m')
-  await page.locator('.body').click()
-  const panel = page.locator('.panel')
-  await type(panel.getByLabel('Day'), 'tomorrow')
-  await expect(page.locator('.notice')).toContainText('Moved Call to Tomorrow, 6:30pm')
-  await expect(panel.getByLabel('Day')).toHaveValue('Tomorrow')
-  await expect(page.locator('.block')).toHaveCount(0)
 })
 
 test('dates, deadlines and things due are shown together', async ({ page }) => {

@@ -5,7 +5,6 @@ import { resolveDay } from '../../shared/ordo'
 import { isShown } from '../../shared/records'
 import { padOf } from '../../shared/activities'
 import { notesText } from '../../shared/notes'
-import { useBooks } from '../data/useBooks'
 import { addDays, dayLabel, formatTime } from '../../shared/time'
 import { useEditTask } from '../cards/ActivityCard'
 import { db } from '../data/db'
@@ -28,7 +27,6 @@ export function Search({ onClose }: { onClose: () => void }) {
   const activities = savedActivities ?? []
   const goals = savedGoals ?? []
   const events = (useRows('events') ?? []).filter(isShown)
-  const books = useBooks() ?? []
   const q = text.trim().toLowerCase()
   // Saved blocks, and repeated ones for the next fortnight, nearest to today first.
   const savedBlocks = useLiveQuery(async () => {
@@ -50,7 +48,7 @@ export function Search({ onClose }: { onClose: () => void }) {
     const go = (hash: string) => () => (location.hash = hash)
     const places: Hit[] = [
       ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['goals', 'Goals', 'goals'],
-      ['reading', 'Reading list', 'book'], ['days', 'Day types', 'days'], ['review', 'Weekly review', 'review'], ['settings', 'Settings', 'settings'],
+      ['days', 'Repeats', 'days'], ['review', 'Weekly review', 'review'], ['settings', 'Settings', 'settings'],
     ].map(([hash, label, icon]) => ({ key: hash, label, icon: icon as IconName, run: go(hash) }))
     if (!q) return [...places, ...(canUndo ? [{ key: 'undo', icon: 'undo' as const, label: 'Undo last change', run: () => void undoLast() }] : [])]
     const has = (...s: string[]) => s.some((x) => x.toLowerCase().includes(q))
@@ -59,7 +57,7 @@ export function Search({ onClose }: { onClose: () => void }) {
     if (p.date && !p.title) out.push({ key: 'day', icon: 'today', label: `Go to ${dayLabel(p.date, now.date)}`, run: () => goDay(p.date!) })
     out.push(...places.filter((x) => has(x.label)))
     out.push(...activities
-      .filter((a) => has(a.title, notesText(padOf(a)), ...a.checklist.map((c) => c.text)))
+      .filter((a) => has(a.title, notesText(padOf(a))))
       .sort((a, b) => Number(a.doneAt !== null) - Number(b.doneAt !== null) || Number(!has(a.title)) - Number(!has(b.title)))
       .slice(0, 8)
       .map((a) => ({
@@ -74,15 +72,12 @@ export function Search({ onClose }: { onClose: () => void }) {
     out.push(...goals.filter((g) => has(g.title, g.victory)).slice(0, 5).map((g) => ({
       key: g.id, icon: 'goals' as const, label: g.title, more: g.status === 'won' ? 'Achieved' : 'Goal', run: go(`goals/${g.id}`),
     })))
-    out.push(...books.filter((b) => has(b.title, b.author)).slice(0, 5).map((b) => ({
-      key: b.id, icon: 'book' as const, label: b.title, more: b.author || 'Book', run: go(`reading/${b.id}`),
-    })))
     out.push(...events.filter((e) => has(e.title)).slice(0, 5).map((e) => ({
       key: e.id, icon: 'calendar' as const, label: e.title, more: dayLabel(e.startDate, now.date), run: () => goDay(e.startDate),
     })))
     if (!(p.date && !p.title)) out.push({ key: 'add', icon: 'add', label: `Add "${text.trim()}"`, run: () => add({ text: text.trim() }) })
     return out
-  }, [q, text, tabs, activities, goals, events, books, blocks, now.date, canUndo])
+  }, [q, text, tabs, activities, goals, events, blocks, now.date, canUndo])
 
   const on = Math.min(at, hits.length - 1)
   const choose = (h: Hit) => {

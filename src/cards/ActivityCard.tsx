@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import type { ReactNode } from 'react'
 import { dueOf, KINDS, padOf, savePad, sessionsOf, starFor, starSays, timesLabel } from '../../shared/activities'
 import { isStarred, timesOf } from '../../shared/daily'
-import type { Activity, Tables } from '../../shared/records'
-import { dayLabel, formatLength, SNAP } from '../../shared/time'
+import { byId, membersOf } from '../../shared/groups'
+import type { Activity, Part, Tables } from '../../shared/records'
+import { dayLabel, formatLength } from '../../shared/time'
 import { renameActivity, setActivityDone } from '../data/blocks'
 import { db } from '../data/db'
 import { useDaily } from '../today/useDaily'
@@ -13,20 +15,12 @@ import { Icon } from '../ui/Icon'
 import { DayBox, NumberBox } from '../ui/typed'
 import { Notes } from '../ui/Notes'
 import { Rich } from '../ui/Rich'
-import { type ChangeSteps, Steps } from './Pad'
+import { GroupFields } from './Group'
 
 export function useSaveActivity(a: Activity) {
   const { run } = useApp()
   return (fields: Partial<Tables['activities']>) =>
     void run(change(`Changed ${a.title}`, null, (tx) => tx.patch('activities', a.id, fields)))
-}
-function useSteps(a: Activity): ChangeSteps {
-  const { run } = useApp()
-  return (work) =>
-    void run(change(`Changed the steps of ${a.title}`, null, async (tx) => {
-      const now = await db.activities.get(a.id)
-      if (now) await tx.patch('activities', a.id, { checklist: work(now.checklist) })
-    }))
 }
 export function useFinish() {
   const { run, now } = useApp()
@@ -53,10 +47,9 @@ function useStar(a: Activity) {
     tx.patch('activities', a.id, { star: on ? null : starFor(a.kind, a.dueDate, now.date) })))
   return { on, says, toggle }
 }
-/** `goal` is one that puts it first today without a star of its own. */
-export function Star({ activity: a, goal }: { activity: Activity; goal?: string }) {
+export function Star({ activity: a }: { activity: Activity }) {
   const { on, says, toggle } = useStar(a)
-  return <StarButton title={a.title} on={on} lit={!!goal} says={goal ? `First today, as ${goal} is behind its weekly hours` : says} onPress={toggle} />
+  return <StarButton title={a.title} on={on} says={says} onPress={toggle} />
 }
 
 const SIGN = { task: 'check', routine: 'repeat', project: 'project' } as const
@@ -80,26 +73,26 @@ export function Sessions({ activity: a }: { activity: Activity }) {
   return <p className="key">{count ? `${count} ${count === 1 ? 'session' : 'sessions'} so far, ${formatLength(minutes)}` : 'No sessions yet'}</p>
 }
 
-/** A task as it stands, for a glance while planning. Its steps can be ticked. The rest is changed in Tasks. */
-export function TaskView({ activity: a }: { activity: Activity }) {
+/**
+ * A task as it stands, for a glance while planning. What is inside it can be ticked: in a block, for
+ * that block. The rest is changed in Tasks.
+ */
+export function TaskView({ activity: a, parts, onTick }: { activity: Activity; parts?: Part[]; onTick?: (part: Part) => void }) {
   const { edit } = useEditTask()
   const phone = useApp().phone
-  const change = useSteps(a)
+  const activities = useRows('activities') ?? []
   const goal = useRows('campaigns')?.find((c) => c.id === a.campaignId)
   const text = padOf(a)
+  const members = parts ? [] : membersOf(a, byId(activities))
   return (
     <div className="task-view">
-      {text ? <Rich text={text} /> : a.checklist.length === 0 && <p className="key">No notes yet.</p>}
-      {a.checklist.length > 0 && (
-        <ul className="steps" aria-label="Steps">
-          {a.checklist.map((s) => (
-            <li key={s.id} data-done={s.done ? '' : undefined}>
-              <label>
-                <input type="checkbox" checked={s.done} onChange={() => change((all) => all.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)))} />
-                {s.text}
-              </label>
-            </li>
+      {text ? <Rich text={text} /> : !members.length && !parts && <p className="key">No notes yet.</p>}
+      {(members.length > 0 || parts) && (
+        <ul className="held" aria-label="Tasks inside">
+          {parts?.map((p) => (
+            <li key={p.id} data-done={p.done ? '' : undefined}><Tick label={p.label} done={p.done} onToggle={() => onTick?.(p)} /><span>{p.label}</span><small>{formatLength(Math.round(p.min))}</small></li>
           ))}
+          {members.map((m) => <li key={m.id} data-done={m.doneAt !== null ? '' : undefined}><Lead activity={m} /><span>{m.title}</span></li>)}
         </ul>
       )}
       <Sessions activity={a} />
@@ -137,12 +130,12 @@ export const Due = ({ date, today }: { date: string; today: string }) => (
   <small data-late={date <= today ? '' : undefined}>{date < today ? `Overdue, ${dayLabel(date, today)}` : dayLabel(date, today)}</small>
 )
 
-/** One pad for a task: notes to write freely, the steps under them, and the goal they serve. */
+/** Notes to write freely, the tasks inside, and the goal they serve. */
 export function PadFields(p: {
   notes: string
   onNotes: (text: string) => void
-  steps: Activity['checklist']
-  onSteps: ChangeSteps
+  /** The tasks inside it. */
+  inside: ReactNode
   goalId: string | null
   onGoal: (id: string | null) => void
 }) {
@@ -151,8 +144,8 @@ export function PadFields(p: {
     <>
       <div className="pad">
         <Notes label="Notes" value={p.notes} onSave={p.onNotes} />
-        <Steps steps={p.steps} onChange={p.onSteps} />
       </div>
+      {p.inside}
       {goals.length > 0 && (
         <Segments
           label="Goal" value={p.goalId ?? ''}
@@ -169,7 +162,6 @@ export function PadFields(p: {
 export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose: () => void }) {
   const { run } = useApp()
   const save = useSaveActivity(a)
-  const steps = useSteps(a)
   const finish = useFinish()
   const tabs = useTabs() ?? []
   const done = a.doneAt !== null
@@ -184,7 +176,7 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
           {!done && <Star activity={a} />}
         </div>
         <PadFields
-          notes={padOf(a)} onNotes={(text) => save(savePad(text))} steps={a.checklist} onSteps={steps}
+          notes={padOf(a)} onNotes={(text) => save(savePad(text))} inside={<GroupFields activity={a} />}
           goalId={a.campaignId} onGoal={(campaignId) => save({ campaignId })}
         />
         <Segments
@@ -220,11 +212,4 @@ export function TaskCard({ activity: a, onClose }: { activity: Activity; onClose
       </div>
     </Panel>
   )
-}
-
-export function newActivity(title: string, tab: Tables['tabs']): Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'> {
-  return {
-    title, tabId: tab.id, kind: tab.kind ?? 'task', defaultLength: SNAP, dueDate: null, campaignId: null,
-    notes: '', links: [], checklist: [], message: '', leftOff: '', source: 'user', doneAt: null, star: null, starTimes: null,
-  }
 }

@@ -3,8 +3,8 @@ import { type Page, useApp, usePage } from './app'
 import { Icon, type IconName } from './Icon'
 
 const NAV: [Page, string, IconName][] = [
-  ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['reading', 'Reading', 'book'],
-  ['goals', 'Goals', 'goals'], ['days', 'Day types', 'days'], ['review', 'Review', 'review'],
+  ['today', 'Today', 'today'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'],
+  ['goals', 'Goals', 'goals'], ['days', 'Repeats', 'days'], ['review', 'Review', 'review'],
 ]
 const mac = /Mac/.test(navigator.platform)
 
@@ -21,8 +21,8 @@ export function Shell({ page }: { page: Page }) {
       <button type="button" className="wide-only" title={`Search (${mac ? '⌘' : 'Ctrl '}K)`} onClick={search}>
         <Icon name="search" /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      <div className="places">{NAV.slice(0, 4).map(link)}</div>
-      <div className="places">{NAV.slice(4).map(link)}</div>
+      <div className="places">{NAV.slice(0, 3).map(link)}</div>
+      <div className="places">{NAV.slice(3).map(link)}</div>
       <a className="last" href="#settings" aria-current={page === 'settings' ? 'page' : undefined}>
         <Icon name="settings" /><span>Settings</span>
       </a>

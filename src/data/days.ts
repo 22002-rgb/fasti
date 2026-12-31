@@ -15,7 +15,8 @@ export const newType = (name: string, items: PlanItem[] = [], id: string = crypt
     await tx.add('templates', { name, items, hue }, id)
   })
 export const copyItems = (items: Omit<PlanItem, 'id'>[]): PlanItem[] =>
-  items.map(({ startMin, lengthMin, label, activityId, remind }) => ({ id: crypto.randomUUID(), startMin, lengthMin, label, activityId, remind }))
+  items.map(({ startMin, lengthMin, label, activityId, remind, parts }) =>
+    ({ id: crypto.randomUUID(), startMin, lengthMin, label, activityId, remind, parts: parts?.map((p) => ({ ...p, done: false })) }))
 
 /** Blocks changed by hand for a type of day that no longer falls there go with it, unless finished. */
 async function tidy(tx: Tx, today: string) {

@@ -9,7 +9,7 @@ import { Timeline } from '../plan/Timeline'
 import { useBlockDrag } from '../plan/useBlockDrag'
 import { useApp, useRows, useWide } from '../ui/app'
 import { Habits } from './Habits'
-import { PlaceAll, Todo } from './Todo'
+import { Todo } from './Todo'
 
 const NONE: Block[] = []
 
@@ -26,7 +26,7 @@ export function Planner({ date }: { date: string }) {
   const isToday = date === now.date
   // Tall enough that 15 minutes can be read, and its edges caught.
   const pxPerMin = wide ? 22 / 15 : 24 / 15
-  const { drop, toggleDone } = useBlockActions()
+  const { drop, toggleDone, setParts, tickPart } = useBlockActions()
   const day = useDay(date)
   const blocks = day?.blocks ?? NONE
   const ready = day !== null
@@ -73,14 +73,16 @@ export function Planner({ date }: { date: string }) {
               onOpen={(b) => open({ kind: 'block', id: b.id, date })}
               onPick={(_, slot, gap) => add({ date, slot, gap })}
               onToggleDone={(b) => void toggleDone(b)}
+              onParts={(b, parts) => void setParts(b, parts)}
+              onTickPart={(b, part) => void tickPart(b, part)}
             />
           )}
         </div>
         {wide && (
           <aside>
-            <Habits date={date} blocks={blocks} dragging={dragging} />
+            <Habits date={date} />
             <section aria-label="Tasks">
-              <h2>Tasks <PlaceAll dates={[date]} blocks={blocks} /></h2>
+              <h2>Tasks</h2>
               <Todo blocks={blocks} date={date} minute={isToday ? now.minute : 0} dragging={dragging} />
             </section>
           </aside>

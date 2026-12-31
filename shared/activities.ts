@@ -1,7 +1,8 @@
+import { insideAny } from './groups'
 import { endOf } from './layout'
 import { isHtml, notesHtml } from './notes'
 import type { Activity, Block, Campaign, Kind, Tab } from './records'
-import { addDays, dayLabel } from './time'
+import { addDays, dayLabel, SNAP } from './time'
 
 export const KINDS: { value: Kind; label: string; about: string }[] = [
   { value: 'task', label: 'To-do', about: 'Done once' },
@@ -26,6 +27,11 @@ export const starSays = (kind: Kind, due: string | null, today: string, times: n
 export const timesLabel = (times: number | null | undefined) =>
   !times || times >= 7 ? 'every day' : times === 1 ? 'once a week' : `${times} times a week`
 
+export const newActivity = (title: string, tab: Tab): Omit<Activity, 'id' | 'updatedAt' | 'deletedAt'> => ({
+  title, tabId: tab.id, kind: tab.kind ?? 'task', defaultLength: SNAP, dueDate: null, campaignId: null,
+  notes: '', links: [], message: '', leftOff: '', source: 'user', doneAt: null, star: null, starTimes: null,
+})
+
 /** A routine is never due. */
 export const dueOf = (a: Activity) => (a.kind === 'routine' ? null : a.dueDate)
 export const byDue = (a: Activity, b: Activity) =>
@@ -49,8 +55,12 @@ export function todoGroups(
   first: ReadonlySet<string> = new Set(),
 ): TodoGroups {
   const ahead = new Map<string, Block>()
-  for (const b of blocks) if (b.activityId && (b.done || b.date !== date || endOf(b) > now)) ahead.set(b.activityId, b)
-  const live = activities.filter((a) => a.doneAt === null)
+  for (const b of blocks)
+    if (b.activityId && (b.done || b.date !== date || endOf(b) > now))
+      for (const id of [b.activityId, ...(b.parts ?? []).map((p) => p.id)]) ahead.set(id, b)
+  const inside = insideAny(activities)
+  // What is inside another task goes with it, unless it is starred or due in its own right.
+  const live = activities.filter((a) => a.doneAt === null && (!inside.has(a.id) || first.has(a.id) || dueOf(a) !== null))
   const isPlanned = (a: Activity) => a.kind === 'task' && ahead.has(a.id) && !first.has(a.id)
   const free = live.filter((a) => !isPlanned(a)).sort(starredFirst(first))
   const soon = addDays(date, 7)

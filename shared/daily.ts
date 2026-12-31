@@ -1,9 +1,7 @@
-import { byDue } from './activities'
-import { BOOK, type Reading, readingOn } from './books'
 import type { Activity, Block, Checkin, Vow } from './records'
 import { addDays, mondayOf, weekday } from './time'
 
-/** One thing a day must have to be won: a habit, or a starred task. */
+/** One thing a day must have: a habit, or a starred task. */
 export interface Must {
   id: string
   title: string
@@ -16,7 +14,6 @@ export interface Daily {
   vows: Vow[]
   activities: Activity[]
   kept: Kept
-  books: Reading[]
   /** The Fasti day of a moment. */
   dayOf: (at: number) => string
 }
@@ -41,7 +38,11 @@ export function keptDays(checkins: Checkin[], blocks: Block[]): Kept {
     const [id, date] = s.split('|')
     kept.get(id)?.delete(date)
   }
-  for (const b of blocks) if (b.done && b.activityId && b.deletedAt === null) add(b.activityId, b.date)
+  for (const b of blocks) {
+    if (!b.activityId || b.deletedAt !== null) continue
+    if (b.done) add(b.activityId, b.date)
+    for (const p of b.parts ?? []) if (p.done) add(p.id, b.date)
+  }
   return kept
 }
 
@@ -122,66 +123,4 @@ export function runOf(vow: Vow, today: string, { kept }: Daily): number {
     if (!days.has(d)) return n
     n++
   }
-}
-
-export interface Score { date: string; done: number; total: number }
-export const isWon = (s: Score) => s.total > 0 && s.done === s.total
-export function scoreOn(date: string, today: string, daily: Daily): Score {
-  const musts = mustsOn(date, today, daily)
-  return { date, done: musts.filter((m) => mustKept(m, date, daily)).length, total: musts.length }
-}
-/** The longest row of days won among those given, in order. */
-export const bestRun = (scores: Score[]) =>
-  scores.reduce(({ now, best }, s) => (isWon(s) ? { now: now + 1, best: Math.max(best, now + 1) } : { now: 0, best }), { now: 0, best: 0 }).best
-
-/** Something that should have a time on a day and does not. */
-export interface Want {
-  date: string
-  id: string
-  title: string
-  /** How long it must be, where that is known. */
-  lengthMin?: number
-}
-/**
- * Everything starred, and today's reading, that still has no block on the days given. What is
- * wanted a few times a week is spread over it rather than asked for every day until it is met.
- */
-export function untimed(
-  dates: string[], today: string, daily: Daily, blocks: Block[],
-  /** Tasks put first for a goal that is behind. They are for today. */
-  behind: ReadonlyMap<string, string> = new Map(),
-): Want[] {
-  const planned = new Map<string, Set<string>>()
-  for (const b of blocks) if (b.activityId && b.deletedAt === null) planned.set(b.activityId, (planned.get(b.activityId) ?? new Set()).add(b.date))
-  const out: Want[] = []
-  const want = (w: Want) => {
-    planned.set(w.id, (planned.get(w.id) ?? new Set()).add(w.date))
-    out.push(w)
-  }
-  const tasks = daily.activities.filter((a) => a.star || behind.has(a.id)).sort((a, b) => Number(!a.star) - Number(!b.star) || byDue(a, b))
-  for (const date of dates.filter((d) => d >= today)) {
-    for (const a of tasks) {
-      if (a.doneAt !== null || a.deletedAt !== null) continue
-      const star = starOn(a, date, today, daily)
-      if (!star && !(date === today && behind.has(a.id))) continue
-      const has = planned.get(a.id) ?? new Set<string>()
-      if (star?.met || isKept(a.id, a, date, daily) || has.has(date)) continue
-      if (a.kind !== 'routine' && dates.some((d) => has.has(d))) continue
-      if (star?.week) {
-        const monday = mondayOf(date)
-        const all = new Set([...(daily.kept.get(a.id) ?? []), ...has])
-        if (countBetween(all, monday, addDays(monday, DAYS - 1)) >= star.week.of) continue
-        if (countBetween(all, monday, addDays(date, -1)) >= Math.ceil((star.week.of * (weekday(date) + 1)) / DAYS)) continue
-      }
-      want({ date, id: a.id, title: a.title })
-    }
-    for (const b of daily.books) {
-      // The days ahead take the same share as today.
-      const due = readingOn([b], today)[0]
-      const left = due && (date === today ? due.share - due.read : due.share)
-      if (!due || left <= 0 || (date > today && date > b.finishBy!) || planned.get(BOOK + b.id)?.has(date)) continue
-      want({ date, id: BOOK + b.id, title: b.title, lengthMin: Math.ceil(left / 15) * 15 })
-    }
-  }
-  return out
 }

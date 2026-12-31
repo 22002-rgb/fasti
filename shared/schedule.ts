@@ -1,4 +1,3 @@
-import { readingOn } from './books'
 import { type Daily, mustKept, mustsOn } from './daily'
 import { endOf } from './layout'
 import type { Block } from './records'
@@ -57,14 +56,12 @@ export function dailyNotices(daily: Daily, timeZone: string, from: number, to: n
   for (const date of remindDates(timeZone, from, to)) {
     const at = momentOf(timeZone, date, minute)
     if (at <= from || at > to) continue
-    const musts = mustsOn(date, date, daily).filter((m) => !mustKept(m, date, daily))
-    const reading = readingOn(daily.books, date).filter((r) => r.read < r.share)
-    const left = [...musts.map((m) => m.title), ...reading.map((r) => `${r.title} ${formatLength(r.share - r.read)}`)]
+    const left = mustsOn(date, date, daily).filter((m) => !mustKept(m, date, daily))
     if (!left.length) continue
     out.push({
       at, date, tag: 'daily', title: `${left.length} left today`,
-      body: left.join(', '),
-      ...(!reading.length && musts.every((m) => m.vow) && { checkin: { date, many: left.length > 1 } }),
+      body: left.map((m) => m.title).join(', '),
+      ...(left.every((m) => m.vow) && { checkin: { date, many: left.length > 1 } }),
     })
   }
   return out

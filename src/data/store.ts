@@ -1,5 +1,6 @@
 import { isValidSlot, nearestFit, overlaps, gaps } from '../../shared/layout'
 import { dayTypesOf } from '../../shared/daytypes'
+import { byId } from '../../shared/groups'
 import { type Plan, resolveDay } from '../../shared/ordo'
 import { type Block, TABLES, type TableName, type Tables } from '../../shared/records'
 import { SNAP } from '../../shared/time'
@@ -32,10 +33,10 @@ export interface Tx {
 const allTables = () => TABLES.map((t) => db[t])
 
 export async function loadPlan(): Promise<Plan> {
-  const [cycles, templates, prefs] = await Promise.all([
-    db.cycles.toArray(), db.templates.toArray(), db.prefs.toArray(),
+  const [cycles, templates, prefs, activities] = await Promise.all([
+    db.cycles.toArray(), db.templates.toArray(), db.prefs.toArray(), db.activities.toArray(),
   ])
-  return { cycles, templates, types: dayTypesOf(prefs) }
+  return { cycles, templates, types: dayTypesOf(prefs), tasks: byId(activities) }
 }
 
 export async function dayOn(date: string) {
@@ -113,8 +114,8 @@ export function undo(step: UndoStep): Promise<void> {
   return db.transaction('rw', allTables(), async () => {
     const days = new Set<string>()
     for (const r of step.restore) {
-      const now = await db[r.table].get(r.id)
-      const next = { ...now, ...r.fields } as Record<string, unknown>
+      // A record that was there before goes back whole, without anything it has gained since.
+      const next: Record<string, unknown> = 'id' in r.fields ? r.fields : { ...(await db[r.table].get(r.id)), ...r.fields }
       await write(r.table, r.id, next)
       if (r.table === 'blocks') days.add(next.date as string)
     }

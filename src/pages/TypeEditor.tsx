@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type PointerEvent, useMemo, useRef, useState } from 'react'
 import { endOf, type Moved, nearestFit, overlaps, type Slot, squeezeIn, stretch, visibleRange } from '../../shared/layout'
-import type { Block, PlanItem, Template } from '../../shared/records'
-import { DAY_END, formatLength, SNAP } from '../../shared/time'
+import { byId, insideAny, landsAt, withParts } from '../../shared/groups'
+import type { PlanItem, Template } from '../../shared/records'
+import { DAY_END, formatLength } from '../../shared/time'
 import { deleteType, newType, copyItems, saveType } from '../data/days'
 import { DEFAULT_HOURS, getHours } from '../data/prefs'
 import { Timeline } from '../plan/Timeline'
@@ -18,15 +19,18 @@ const ANY = 'any'
 const NEVER = { date: '', minute: 0 }
 const PX_PER_MIN = 22 / 15
 
-/** One type of day on a timeline, with routines beside it to drag in. */
+/** One repeat on a timeline, with routines beside it to drag in. */
 export function TypeEditor({ type: t }: { type: Template }) {
   const { run, now, say } = useApp()
-  const activities = (useRows('activities') ?? []).filter((a) => a.doneAt === null)
-  const routines = activities.filter((a) => a.kind === 'routine').sort((a, b) => a.title.localeCompare(b.title))
+  const saved = useRows('activities')
+  const all = useMemo(() => byId(saved ?? []), [saved])
+  const activities = (saved ?? []).filter((a) => a.doneAt === null)
+  const inside = insideAny(activities)
+  const routines = activities.filter((a) => a.kind === 'routine' && !inside.has(a.id)).sort((a, b) => a.title.localeCompare(b.title))
   const hours = useLiveQuery(getHours) ?? DEFAULT_HOURS
   const [openId, setOpen] = useState<string | null>(null)
   const [drawn, setDrawn] = useState<Slot | null>(null)
-  const blocks = useMemo(() => t.items.map((i): Block => ({ ...i, date: ANY, done: false, updatedAt: 0, deletedAt: null })), [t.items])
+  const blocks = useMemo(() => t.items.map((i) => withParts({ ...i, date: ANY, done: false, updatedAt: 0, deletedAt: null }, all)), [t.items, all])
   const range = visibleRange(hours, drawn ? [...blocks, drawn] : blocks, null)
   const columns = useMemo(() => [{ date: ANY, blocks }], [blocks])
   const timeline = useRef<HTMLDivElement>(null)
@@ -65,7 +69,7 @@ export function TypeEditor({ type: t }: { type: Template }) {
   return (
     <>
       <Bar title={t.name}>
-        <nav aria-label="Day type"><a className="bar-link" href="#days">Done</a></nav>
+        <nav aria-label="Repeat"><a className="bar-link" href="#days">Done</a></nav>
       </Bar>
       <main className="day">
         <div>
@@ -74,6 +78,7 @@ export function TypeEditor({ type: t }: { type: Template }) {
             selectedId={openId} draft={drawn && { ...drawn, date: ANY }}
             onOpen={(b) => { setDrawn(null); setOpen(b.id) }}
             onPick={(_, slot) => { setOpen(null); setDrawn(slot) }}
+            onParts={(b, parts) => void put(b.id, { parts })}
           />
         </div>
         <aside>
@@ -87,11 +92,11 @@ export function TypeEditor({ type: t }: { type: Template }) {
                   <li key={a.id} className="todo" data-quiet={on.length ? '' : undefined}>
                     <button
                       type="button" className="todo-body" onContextMenu={(e) => e.preventDefault()}
-                      onPointerDown={(e: PointerEvent<HTMLElement>) => dragging.begin(e, { id: a.id, label: a.title, startMin: null, lengthMin: SNAP }, 'move')}
+                      onPointerDown={(e: PointerEvent<HTMLElement>) => dragging.begin(e, { id: a.id, label: a.title, startMin: null, lengthMin: landsAt(a, all) }, 'move')}
                       onClick={() => {
                         if (dragging.suppressClick.current) return
-                        const at = nearestFit(t.items, Math.max(range.from, ...t.items.map(endOf)), SNAP)
-                        if (at !== null) void save([...t.items, { id: crypto.randomUUID(), startMin: at, lengthMin: SNAP, label: a.title, activityId: a.id }], `Added ${a.title} to ${t.name}`)
+                        const at = nearestFit(t.items, Math.max(range.from, ...t.items.map(endOf)), landsAt(a, all))
+                        if (at !== null) void save([...t.items, { id: crypto.randomUUID(), startMin: at, lengthMin: landsAt(a, all), label: a.title, activityId: a.id }], `Added ${a.title} to ${t.name}`)
                       }}
                     ><span>{a.title}</span>{on.length > 0 && <small>{formatLength(on.reduce((n, i) => n + i.lengthMin, 0))}</small>}</button>
                   </li>
@@ -100,7 +105,7 @@ export function TypeEditor({ type: t }: { type: Template }) {
             </ul>
             {!routines.length && <p className="key">No routines yet. <a href="#tasks">Add some in Tasks</a></p>}
           </section>
-          <section aria-label="This type" className="box type-box">
+          <section aria-label="This repeat" className="box type-box">
             <SavedText label="Name" required value={t.name} onSave={(name) => void run(saveType(t, { name }, now.date))} />
             <p className="key">{t.items.length ? `${formatLength(total)} planned` : 'Nothing planned yet'}. Changes reach every {t.name} not yet done.</p>
             <div className="card-foot">
@@ -108,7 +113,7 @@ export function TypeEditor({ type: t }: { type: Template }) {
                 const id = crypto.randomUUID()
                 void run(newType(`${t.name} copy`, copyItems(t.items), id)).then((ok) => ok && (location.hash = `days/${id}`))
               }}>Duplicate</button>
-              <DeleteButton what="type" onDelete={() => { location.hash = 'days'; void run(deleteType(t, now.date)) }} />
+              <DeleteButton what="repeat" onDelete={() => { location.hash = 'days'; void run(deleteType(t, now.date)) }} />
             </div>
           </section>
         </aside>
